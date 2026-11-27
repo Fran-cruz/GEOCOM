@@ -9,8 +9,10 @@ class Solicitud extends Model
     protected $table = 'solicitudes';
     protected $fillable = [
         'conductor_id', 'tipo_destino', 'vehiculo_id',
-        'descripcion_mgp', 'descripcion_actividad', 'estado',
+        'descripcion_mgp', 'descripcion_actividad', 'estado', 'es_foranea',
     ];
+
+    protected $casts = ['es_foranea' => 'boolean'];
 
     public function conductor() { return $this->belongsTo(Conductor::class, 'conductor_id'); }
     public function vehiculo()  { return $this->belongsTo(Vehiculo::class, 'vehiculo_id'); }

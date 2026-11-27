@@ -15,7 +15,8 @@ return new class extends Migration
             $table->id();
             $table->string('nombre', 100);
             $table->string('direccion')->nullable();
-            $table->string('codigo_qr', 100)->unique(); // texto que contiene el QR físico de la gasolinera
+            $table->string('codigo_qr', 100)->nullable()->unique(); // Foránea no tiene QR físico
+            $table->boolean('requiere_qr')->default(true);
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });

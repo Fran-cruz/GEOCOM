@@ -46,7 +46,7 @@ class OrdenController extends Controller
     {
         $datos = $request->validate([
             'solicitud_id'               => 'required|exists:solicitudes,id',
-            'gasolinera_id'              => 'required|exists:gasolineras,id',
+            'gasolinera_id'              => 'nullable|exists:gasolineras,id',
             'horas_vigencia'             => 'required|integer|between:1,3',
             'detalles'                   => 'required|array|min:1|max:2', // máx. una línea de vehículo y una de MGP
             'detalles.*.tipo_destino'    => 'required|in:vehiculo,mgp',
@@ -62,17 +62,25 @@ class OrdenController extends Controller
         $orden = DB::transaction(function () use ($datos, $solicitud, $request) {
             $ahora = now();
 
+            $gasolineraId = $solicitud->es_foranea
+                ? Gasolinera::where('nombre', 'Foránea')->where('activo', true)->value('id')
+                : ($datos['gasolinera_id'] ?? null);
+
+            abort_unless($gasolineraId, 422, 'La gasolinera Foránea no está configurada.');
+
             $orden = Orden::create([
                 // Ej.: ORD-20261110-A1B2C
                 'numero_orden'     => 'ORD-' . $ahora->format('Ymd') . '-' . strtoupper(Str::random(5)),
                 'solicitud_id'     => $solicitud->id,
                 'conductor_id'     => $solicitud->conductor_id,
-                'gasolinera_id'    => $datos['gasolinera_id'],
+                'gasolinera_id'    => $gasolineraId,
                 'asignado_por'     => $request->user()->id,
-                'estado'           => 'pendiente',
+                'estado'           => $solicitud->es_foranea ? 'abierta' : 'pendiente',
                 'horas_vigencia'   => $datos['horas_vigencia'],
                 'fecha_asignacion' => $ahora,
                 'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
+                'fecha_apertura'   => $solicitud->es_foranea ? $ahora : null,
+                'vence_apertura'   => $solicitud->es_foranea ? $ahora->copy()->addMinutes(15) : null,
             ]);
 
             foreach ($datos['detalles'] as $linea) {

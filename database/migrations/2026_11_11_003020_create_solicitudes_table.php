@@ -18,6 +18,7 @@ return new class extends Migration
             $table->foreignId('vehiculo_id')->nullable()->constrained('vehiculos')->nullOnDelete();
             $table->string('descripcion_mgp', 150)->nullable(); // motor generador portátil, sin inventario individual
             $table->text('descripcion_actividad');
+            $table->boolean('es_foranea')->default(false);
             $table->enum('estado', ['pendiente', 'aprobada', 'rechazada'])->default('pendiente');
             $table->timestamps();
         });
