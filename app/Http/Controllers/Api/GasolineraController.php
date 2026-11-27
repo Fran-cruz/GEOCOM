@@ -19,7 +19,8 @@ class GasolineraController extends Controller
         $datos = $request->validate([
             'nombre'    => 'required|string|max:100',
             'direccion' => 'nullable|string|max:255',
-            'codigo_qr' => 'required|string|max:100|unique:gasolineras,codigo_qr', // texto del QR físico
+            'codigo_qr' => 'nullable|string|max:100|unique:gasolineras,codigo_qr', // texto del QR físico
+            'requiere_qr' => 'sometimes|boolean',
         ]);
 
         return response()->json(Gasolinera::create($datos), 201);
@@ -40,6 +41,7 @@ class GasolineraController extends Controller
             // ignore(): permite conservar su propio código sin error de "ya existe"
             'codigo_qr' => ['sometimes', 'string', 'max:100', Rule::unique('gasolineras', 'codigo_qr')->ignore($gasolinera->id)],
             'activo'    => 'sometimes|boolean',
+            'requiere_qr' => 'sometimes|boolean',
         ]);
 
         $gasolinera->update($datos);

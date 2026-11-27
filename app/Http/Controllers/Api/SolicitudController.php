@@ -32,6 +32,7 @@ class SolicitudController extends Controller
             'vehiculo_id'           => 'required_if:tipo_destino,vehiculo,ambos|nullable|exists:vehiculos,id',
             'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|max:150',
             'descripcion_actividad' => 'required|string|max:1000',
+            'es_foranea'            => 'sometimes|boolean',
         ]);
 
         $solicitud = Solicitud::create($datos + ['conductor_id' => $conductor->id]);
@@ -65,6 +66,7 @@ class SolicitudController extends Controller
                 ? ($datos['descripcion_mgp'] ?? null)
                 : null,
             'descripcion_actividad' => $datos['descripcion_actividad'],
+            'es_foranea'            => $datos['es_foranea'] ?? false,
         ]);
 
         return response()->json($solicitud->fresh('vehiculo'));
