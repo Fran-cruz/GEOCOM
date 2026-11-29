@@ -46,6 +46,10 @@ class WebOperacionesTest extends TestCase
         ] as $uri) {
             $this->get($uri)->assertOk();
         }
+
+        $this->get('/conductores')->assertInertia(fn (Assert $page) => $page
+            ->where('can_operate', true)
+            ->where('can_consult', true));
     }
 
     public function test_order_and_solicitud_indexes_apply_server_side_filters(): void
@@ -91,12 +95,14 @@ class WebOperacionesTest extends TestCase
         $this->get('/solicitudes?'.http_build_query([
             'estado' => 'pendiente',
             'conductor_id' => $conductor->id,
-            'destino' => 'mgp',
+            'tipo_destino' => 'mgp',
+            'actividad' => 'Solicitud MGP',
         ]))->assertInertia(fn (Assert $page) => $page
             ->component('Solicitudes/Index', false)
             ->where('filtros.estado', 'pendiente')
             ->where('filtros.conductor_id', (string) $conductor->id)
-            ->where('filtros.destino', 'mgp')
+            ->where('filtros.tipo_destino', 'mgp')
+            ->where('filtros.actividad', 'Solicitud MGP')
             ->has('solicitudes.data', 1)
             ->where('solicitudes.data.0.id', $solicitudMgp->id)
             ->has('conductores'));
@@ -260,6 +266,31 @@ class WebOperacionesTest extends TestCase
             'estado' => 'pendiente',
         ]);
 
+    }
+
+    public function test_web_order_destinations_must_match_the_pending_solicitud(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $this->loginAs($admin);
+        [$conductor, $vehiculo, $gasolinera] = $this->createOperationalCatalog();
+        $solicitud = $this->createSolicitud($conductor, $vehiculo, 'Solicitud solo de vehículo');
+
+        $this->post("/ordenes", [
+            'solicitud_id' => $solicitud->id,
+            'gasolinera_id' => $gasolinera->id,
+            'horas_vigencia' => 1,
+            'detalles' => [[
+                'tipo_destino' => 'mgp',
+                'descripcion_mgp' => 'Motor no solicitado',
+                'monto' => 100,
+            ]],
+        ])->assertSessionHasErrors('detalles');
+
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'estado' => 'pendiente',
+        ]);
+        $this->assertDatabaseMissing('ordenes', ['solicitud_id' => $solicitud->id]);
     }
 
     public function test_caja_chica_routes_are_removed(): void

@@ -175,6 +175,10 @@ class WebRoleAccessTest extends TestCase
                 ->where('auth.can_operate', false)
                 ->where('auth.can_consult', true));
 
+        $this->get('/conductores')->assertInertia(fn (Assert $page) => $page
+            ->where('can_operate', false)
+            ->where('can_consult', true));
+
         foreach ([
             '/solicitudes',
             '/ordenes',

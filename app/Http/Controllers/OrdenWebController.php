@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Auditoria;
 use App\Models\Evidencia;
 use App\Models\Gasolinera;
 use App\Models\Orden;
@@ -32,7 +33,6 @@ class OrdenWebController extends Controller
         'completada',
         'completada_tarde',
         'vencida',
-        'cancelada',
     ];
 
     public function index(Request $request)
@@ -116,10 +116,25 @@ class OrdenWebController extends Controller
             ]);
         }
 
-        $orden = DB::transaction(function () use ($datos, $request) {
+        $orden = DB::transaction(function () use ($datos, $request, $destinos) {
             $solicitud = Solicitud::whereKey($datos['solicitud_id'])->lockForUpdate()->firstOrFail();
             abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
             abort_if(Orden::where('solicitud_id', $solicitud->id)->exists(), 422, 'La solicitud ya tiene una orden asignada.');
+            $tiposSolicitados = $solicitud->tiposDestino();
+            sort($tiposSolicitados);
+            $tiposAsignados = $destinos;
+            sort($tiposAsignados);
+            if ($tiposAsignados !== $tiposSolicitados) {
+                throw ValidationException::withMessages([
+                    'detalles' => 'Los destinos de la orden deben coincidir con la solicitud.',
+                ]);
+            }
+            $detalleVehiculo = collect($datos['detalles'])->firstWhere('tipo_destino', 'vehiculo');
+            if ($detalleVehiculo && (int) $detalleVehiculo['vehiculo_id'] !== (int) $solicitud->vehiculo_id) {
+                throw ValidationException::withMessages([
+                    'detalles' => 'El vehículo de la orden debe coincidir con el vehículo solicitado.',
+                ]);
+            }
 
             $ahora = now();
             $orden = Orden::create([
@@ -155,6 +170,20 @@ class OrdenWebController extends Controller
             }
 
             $solicitud->update(['estado' => 'aprobada']);
+            Auditoria::registrar(
+                $request,
+                'orden.emitir',
+                'orden',
+                (int) $orden->id,
+                null,
+                [
+                    'numero_orden' => $orden->numero_orden,
+                    'solicitud_id' => $solicitud->id,
+                    'estado' => $orden->estado,
+                    'horas_vigencia' => $orden->horas_vigencia,
+                    'detalles' => $orden->detalles()->get(['tipo_destino', 'vehiculo_id', 'monto'])->toArray(),
+                ]
+            );
 
             return $orden;
         });
@@ -228,6 +257,7 @@ class OrdenWebController extends Controller
             $orden = Orden::whereKey($id)->lockForUpdate()->firstOrFail();
             abort_unless($orden->estado === 'vencida', 422, 'Solo se pueden rehabilitar órdenes vencidas.');
 
+            $anteriores = $orden->only(['estado', 'horas_vigencia', 'vence_asignacion']);
             $ahora = now();
             $orden->update([
                 'estado' => 'abierta_tarde',
@@ -240,6 +270,14 @@ class OrdenWebController extends Controller
                 'vence_apertura' => $ahora->copy()->addMinutes(15),
                 'fecha_completada' => null,
             ]);
+            Auditoria::registrar(
+                $request,
+                'orden.rehabilitar',
+                'orden',
+                (int) $orden->id,
+                $anteriores,
+                $orden->fresh()->only(['estado', 'horas_vigencia', 'vence_asignacion'])
+            );
 
             return $orden->fresh(['detalles.vehiculo', 'gasolinera', 'conductor.usuario']);
         });

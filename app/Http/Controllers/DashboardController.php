@@ -18,7 +18,6 @@ class DashboardController extends Controller
         'completada',
         'completada_tarde',
         'vencida',
-        'cancelada',
     ];
 
     private const ESTADOS_EJECUTADOS = ['completada', 'completada_tarde'];

@@ -24,7 +24,6 @@ class ReporteWebController extends Controller
         'completada',
         'completada_tarde',
         'vencida',
-        'cancelada',
     ];
 
     private const ESTADOS_EJECUTADOS = ['completada', 'completada_tarde'];
@@ -33,13 +32,14 @@ class ReporteWebController extends Controller
     {
         $filtros = $this->validarFiltros($request);
         $datos = $this->calcularReporte($filtros);
-        $ordenes = $this->ordenesEjecutadasFiltradas($filtros)
+        $ordenes = $this->ordenesFiltradas($filtros)
             ->with([
                 'conductor.usuario:id,name',
                 'gasolinera',
                 'detalles.vehiculo',
+                'detalles.conciliacion',
             ])
-            ->orderByDesc('fecha_completada')
+            ->orderByDesc('fecha_asignacion')
             ->paginate(15)
             ->withQueryString();
         $this->adjuntarEstimaciones($ordenes);
@@ -75,7 +75,7 @@ class ReporteWebController extends Controller
                 'conductor.usuario:id,name',
                 'gasolinera',
                 'detalles' => fn ($query) => $query
-                    ->with('vehiculo')
+                    ->with(['vehiculo', 'conciliacion'])
                     ->when($filtros['vehiculo_id'] ?? null, fn ($detalle, $id) => $detalle->where('vehiculo_id', $id)),
             ])
             ->orderBy('fecha_asignacion')
@@ -95,7 +95,6 @@ class ReporteWebController extends Controller
                 'completada' => 'Completada',
                 'completada_tarde' => 'Completada tarde',
                 'vencida' => 'Vencida',
-                'cancelada' => 'Cancelada',
             ],
             'estadosEjecutados' => self::ESTADOS_EJECUTADOS,
         ])
@@ -135,7 +134,7 @@ class ReporteWebController extends Controller
                 'conductor.usuario:id,name',
                 'gasolinera',
                 'detalles' => fn ($query) => $query
-                    ->with('vehiculo')
+                    ->with(['vehiculo', 'conciliacion'])
                     ->when($filtros['vehiculo_id'] ?? null, fn ($detalle, $id) => $detalle->where('vehiculo_id', $id)),
             ])
             ->get();
@@ -150,6 +149,11 @@ class ReporteWebController extends Controller
         $montoConPrecio = (float) $lineas
             ->filter(fn (array $linea) => $linea['galones_estimados'] !== null)
             ->sum(fn (array $linea) => (float) $linea['detalle']->monto);
+        $lineasConciliadas = $lineas->filter(
+            fn (array $linea) => $linea['detalle']->conciliacion?->estado === 'cerrada'
+        );
+        $montoContabilizado = (float) $lineasConciliadas
+            ->sum(fn (array $linea) => (float) $linea['detalle']->conciliacion->monto_real);
         $galonesTotal = (float) $lineas->sum(fn (array $linea) => $linea['galones_estimados'] ?? 0);
         $litrosTotal = (float) $lineas->sum(fn (array $linea) => $linea['litros_estimados'] ?? 0);
         $kmTotal = (float) $lineas->sum(fn (array $linea) => $linea['km_estimados'] ?? 0);
@@ -185,6 +189,8 @@ class ReporteWebController extends Controller
                 'ordenes_ejecutadas' => $cantidadOrdenes,
                 'monto_consumido' => $montoTotal,
                 'monto_total' => round($montoTotal, 2),
+                'monto_contabilizado' => round($montoContabilizado, 2),
+                'detalles_conciliados' => $lineasConciliadas->count(),
                 'cantidad_ordenes' => $cantidadOrdenes,
                 'promedio_orden' => $cantidadOrdenes ? round($montoTotal / $cantidadOrdenes, 2) : 0,
                 'galones_total' => round($galonesTotal, 2),
@@ -378,7 +384,6 @@ class ReporteWebController extends Controller
             'completada' => 'Completada',
             'completada_tarde' => 'Completada tarde',
             'vencida' => 'Vencida',
-            'cancelada' => 'Cancelada',
         ];
 
         foreach (['desde' => 'Desde', 'hasta' => 'Hasta'] as $campo => $etiqueta) {

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Conductor;
 use App\Models\Combustible;
+use App\Models\ConciliacionContable;
 use App\Models\Gasolinera;
 use App\Models\Orden;
 use App\Models\Rol;
@@ -27,7 +28,6 @@ class WebReportesPdfTest extends TestCase
         'completada',
         'completada_tarde',
         'vencida',
-        'cancelada',
     ];
 
     private const ESTADOS_EJECUTADOS = ['completada', 'completada_tarde'];
@@ -46,6 +46,15 @@ class WebReportesPdfTest extends TestCase
     {
         $admin = $this->userWithRole('admin');
         $catalogos = $this->createOrdersForReport($admin);
+        $detalleConciliado = Orden::where('estado', 'completada_tarde')->firstOrFail()->detalles()->firstOrFail();
+        ConciliacionContable::create([
+            'detalle_orden_id' => $detalleConciliado->id,
+            'monto_real' => 233.45,
+            'estado' => 'cerrada',
+            'registrado_por' => $admin->id,
+            'cerrado_por' => $admin->id,
+            'cerrada_en' => now(),
+        ]);
         $this->actingAs($admin, 'web');
 
         $dashboard = $this->get('/dashboard');
@@ -92,11 +101,12 @@ class WebReportesPdfTest extends TestCase
                     'completada' => 0,
                     'completada_tarde' => 1,
                     'vencida' => 0,
-                    'cancelada' => 0,
                 ])
                 ->where('resumen.ordenes_ejecutadas', 1)
                 ->where('resumen.monto_consumido', 250)
                 ->where('resumen.monto_total', 250)
+                ->where('resumen.monto_contabilizado', 233.45)
+                ->where('resumen.detalles_conciliados', 1)
                 ->where('resumen.cantidad_ordenes', 1)
                 ->where('resumen.galones_total', 5)
                 ->where('resumen.cumplidas_a_tiempo', 0)
@@ -114,6 +124,20 @@ class WebReportesPdfTest extends TestCase
                 ->where('ordenes.data.0.detalles.0.litros_estimados', 18.93)
                 ->where('ordenes.data.0.detalles.0.km_estimados', '151.42')
                 ->where('export_pdf_url', route('web.reportes.pdf', $filters)));
+
+        $pendingFilters = [
+            'desde' => $filters['desde'],
+            'hasta' => $filters['hasta'],
+            'estado' => 'pendiente',
+            'vehiculo_id' => $catalogos['vehiculo']->id,
+            'conductor_id' => $catalogos['conductor']->id,
+            'gasolinera_id' => $catalogos['gasolinera']->id,
+        ];
+        $this->get('/reportes?'.http_build_query($pendingFilters))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('resumen.por_estado.pendiente', 1)
+                ->has('ordenes.data', 1)
+                ->where('ordenes.data.0.estado', 'pendiente'));
     }
 
     public function test_admin_supervisor_and_contabilidad_can_download_filtered_pdf(): void

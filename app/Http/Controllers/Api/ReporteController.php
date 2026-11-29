@@ -16,7 +16,9 @@ class ReporteController extends Controller
     // Filtros: ?desde=&hasta=&conductor_id=&gasolinera_id=
     public function porConductor(Request $request)
     {
-        return $this->base($request)
+        $filtros = $this->validarFiltros($request);
+
+        return $this->base($filtros)
             ->join('conductores', 'conductores.id', '=', 'ordenes.conductor_id')
             ->join('users', 'users.id', '=', 'conductores.usuario_id')
             ->groupBy('conductores.id', 'users.name')
@@ -30,7 +32,9 @@ class ReporteController extends Controller
     // Filtros: ?desde=&hasta=&conductor_id=&gasolinera_id=
     public function porGasolinera(Request $request)
     {
-        return $this->base($request)
+        $filtros = $this->validarFiltros($request);
+
+        return $this->base($filtros)
             ->join('gasolineras', 'gasolineras.id', '=', 'ordenes.gasolinera_id')
             ->groupBy('gasolineras.id', 'gasolineras.nombre')
             ->selectRaw('gasolineras.id as gasolinera_id, gasolineras.nombre as nombre_gasolinera,
@@ -42,10 +46,11 @@ class ReporteController extends Controller
     // Resumen general del periodo: indicadores, serie por mes y rankings.
     public function resumen(Request $request)
     {
-        $lineas = $this->lineas($request);
+        $filtros = $this->validarFiltros($request);
+        $lineas = $this->lineas($filtros);
 
         return [
-            'resumen' => $this->indicadores($lineas, $this->contarVencidas($request)),
+            'resumen' => $this->indicadores($lineas, $this->contarVencidas($filtros)),
             'por_mes' => $this->porMes($lineas),
             'por_combustible' => $this->porCombustible($lineas),
             'top_conductores' => $this->ranking(
@@ -64,8 +69,9 @@ class ReporteController extends Controller
     // Reporte completo de un conductor.
     public function detalleConductor(Request $request, $id)
     {
+        $filtros = $this->validarFiltros($request);
         $conductor = Conductor::with('usuario')->findOrFail($id);
-        $lineas = $this->lineas($request, conductorId: (int) $conductor->id);
+        $lineas = $this->lineas($filtros, conductorId: (int) $conductor->id);
 
         return [
             'conductor' => [
@@ -76,7 +82,7 @@ class ReporteController extends Controller
             ],
             'resumen' => $this->indicadores(
                 $lineas,
-                $this->contarVencidas($request, conductorId: (int) $conductor->id)
+                $this->contarVencidas($filtros, conductorId: (int) $conductor->id)
             ),
             'por_mes' => $this->porMes($lineas),
             'por_combustible' => $this->porCombustible($lineas),
@@ -92,8 +98,9 @@ class ReporteController extends Controller
     // Reporte completo de una gasolinera.
     public function detalleGasolinera(Request $request, $id)
     {
+        $filtros = $this->validarFiltros($request);
         $gasolinera = Gasolinera::findOrFail($id);
-        $lineas = $this->lineas($request, gasolineraId: (int) $gasolinera->id);
+        $lineas = $this->lineas($filtros, gasolineraId: (int) $gasolinera->id);
 
         return [
             'gasolinera' => [
@@ -104,7 +111,7 @@ class ReporteController extends Controller
             ],
             'resumen' => $this->indicadores(
                 $lineas,
-                $this->contarVencidas($request, gasolineraId: (int) $gasolinera->id)
+                $this->contarVencidas($filtros, gasolineraId: (int) $gasolinera->id)
             ),
             'por_mes' => $this->porMes($lineas),
             'por_combustible' => $this->porCombustible($lineas),
@@ -119,29 +126,39 @@ class ReporteController extends Controller
 
     // Consultas agrupadas de los endpoints existentes.
     // Solo incluye órdenes completadas, usando la fecha de cierre.
-    private function base(Request $request)
+    private function validarFiltros(Request $request): array
+    {
+        return $request->validate([
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
+            'conductor_id' => ['nullable', 'integer', 'exists:conductores,id'],
+            'gasolinera_id' => ['nullable', 'integer', 'exists:gasolineras,id'],
+        ]);
+    }
+
+    private function base(array $filtros)
     {
         return DetalleOrden::query()
             ->join('ordenes', 'ordenes.id', '=', 'detalle_ordenes.orden_id')
             ->whereIn('ordenes.estado', ['completada', 'completada_tarde'])
-            ->when($request->input('desde'), fn ($query, $value) => $query->whereDate('ordenes.fecha_completada', '>=', $value))
-            ->when($request->input('hasta'), fn ($query, $value) => $query->whereDate('ordenes.fecha_completada', '<=', $value))
-            ->when($request->input('conductor_id'), fn ($query, $value) => $query->where('ordenes.conductor_id', $value))
-            ->when($request->input('gasolinera_id'), fn ($query, $value) => $query->where('ordenes.gasolinera_id', $value));
+            ->when($filtros['desde'] ?? null, fn ($query, $value) => $query->whereDate('ordenes.fecha_completada', '>=', $value))
+            ->when($filtros['hasta'] ?? null, fn ($query, $value) => $query->whereDate('ordenes.fecha_completada', '<=', $value))
+            ->when($filtros['conductor_id'] ?? null, fn ($query, $value) => $query->where('ordenes.conductor_id', $value))
+            ->when($filtros['gasolinera_id'] ?? null, fn ($query, $value) => $query->where('ordenes.gasolinera_id', $value));
     }
 
     // Obtiene líneas y relaciones. Los filtros del detalle siempre respetan
     // el ID de la entidad consultada; en resumen usa los filtros opcionales.
-    private function lineas(Request $request, ?int $conductorId = null, ?int $gasolineraId = null)
+    private function lineas(array $filtros, ?int $conductorId = null, ?int $gasolineraId = null)
     {
-        $conductorId = $conductorId ?? ($request->filled('conductor_id') ? (int) $request->input('conductor_id') : null);
-        $gasolineraId = $gasolineraId ?? ($request->filled('gasolinera_id') ? (int) $request->input('gasolinera_id') : null);
+        $conductorId = $conductorId ?? (isset($filtros['conductor_id']) ? (int) $filtros['conductor_id'] : null);
+        $gasolineraId = $gasolineraId ?? (isset($filtros['gasolinera_id']) ? (int) $filtros['gasolinera_id'] : null);
 
         return DetalleOrden::with(['orden.gasolinera', 'orden.conductor.usuario', 'vehiculo'])
-            ->whereHas('orden', function ($query) use ($request, $conductorId, $gasolineraId) {
+            ->whereHas('orden', function ($query) use ($filtros, $conductorId, $gasolineraId) {
                 $query->whereIn('estado', ['completada', 'completada_tarde'])
-                    ->when($request->input('desde'), fn ($q, $value) => $q->whereDate('fecha_completada', '>=', $value))
-                    ->when($request->input('hasta'), fn ($q, $value) => $q->whereDate('fecha_completada', '<=', $value))
+                    ->when($filtros['desde'] ?? null, fn ($q, $value) => $q->whereDate('fecha_completada', '>=', $value))
+                    ->when($filtros['hasta'] ?? null, fn ($q, $value) => $q->whereDate('fecha_completada', '<=', $value))
                     ->when($conductorId, fn ($q, $value) => $q->where('conductor_id', $value))
                     ->when($gasolineraId, fn ($q, $value) => $q->where('gasolinera_id', $value));
             })
@@ -149,14 +166,14 @@ class ReporteController extends Controller
     }
 
     // Órdenes vencidas del periodo; se usa fecha de asignación.
-    private function contarVencidas(Request $request, ?int $conductorId = null, ?int $gasolineraId = null): int
+    private function contarVencidas(array $filtros, ?int $conductorId = null, ?int $gasolineraId = null): int
     {
-        $conductorId = $conductorId ?? ($request->filled('conductor_id') ? (int) $request->input('conductor_id') : null);
-        $gasolineraId = $gasolineraId ?? ($request->filled('gasolinera_id') ? (int) $request->input('gasolinera_id') : null);
+        $conductorId = $conductorId ?? (isset($filtros['conductor_id']) ? (int) $filtros['conductor_id'] : null);
+        $gasolineraId = $gasolineraId ?? (isset($filtros['gasolinera_id']) ? (int) $filtros['gasolinera_id'] : null);
 
         return Orden::where('estado', 'vencida')
-            ->when($request->input('desde'), fn ($query, $value) => $query->whereDate('fecha_asignacion', '>=', $value))
-            ->when($request->input('hasta'), fn ($query, $value) => $query->whereDate('fecha_asignacion', '<=', $value))
+            ->when($filtros['desde'] ?? null, fn ($query, $value) => $query->whereDate('fecha_asignacion', '>=', $value))
+            ->when($filtros['hasta'] ?? null, fn ($query, $value) => $query->whereDate('fecha_asignacion', '<=', $value))
             ->when($conductorId, fn ($query, $value) => $query->where('conductor_id', $value))
             ->when($gasolineraId, fn ($query, $value) => $query->where('gasolinera_id', $value))
             ->count();

@@ -16,7 +16,7 @@
         .filters { border: 1px solid #d6dce5; border-radius: 3px; padding: 8px; }
         .filter { display: inline-block; margin: 2px 12px 2px 0; }
         .summary { border-collapse: separate; border-spacing: 7px 0; margin: 0 -7px; width: 100%; }
-        .summary td { background: #f1f6f4; border: 1px solid #d9e7e2; padding: 9px; width: 33.3%; }
+        .summary td { background: #f1f6f4; border: 1px solid #d9e7e2; padding: 9px; width: 25%; }
         .summary-label { color: #5b6575; display: block; font-size: 8px; text-transform: uppercase; }
         .summary-value { color: #176b55; display: block; font-size: 15px; font-weight: bold; margin-top: 4px; }
         .states { border-collapse: collapse; margin-top: 8px; width: 100%; }
@@ -68,8 +68,12 @@
                 <span class="summary-value">{{ $resumen['ordenes_ejecutadas'] }}</span>
             </td>
             <td>
-                <span class="summary-label">Monto registrado en órdenes ejecutadas</span>
+                <span class="summary-label">Monto autorizado ejecutado</span>
                 <span class="summary-value">L {{ number_format($resumen['monto_total'], 2, ',', '.') }}</span>
+            </td>
+            <td>
+                <span class="summary-label">Monto real conciliado</span>
+                <span class="summary-value">L {{ number_format($resumen['monto_contabilizado'], 2, ',', '.') }}</span>
             </td>
         </tr>
     </table>
@@ -161,7 +165,7 @@
                 <th class="amount" style="width: 6%">Galones</th>
                 <th class="amount" style="width: 6%">Km estimados</th>
                 <th class="amount" style="width: 8%">Monto asignado</th>
-                <th class="amount" style="width: 8%">Monto contabilizado</th>
+                <th class="amount" style="width: 8%">Monto real conciliado</th>
             </tr>
         </thead>
         <tbody>
@@ -180,8 +184,8 @@
                         <td class="amount">{{ $detalle->km_estimados === null ? '—' : number_format($detalle->km_estimados, 2, ',', '.') }}</td>
                         <td class="amount">L {{ number_format((float) $detalle->monto, 2, ',', '.') }}</td>
                         <td class="amount">
-                            @if (in_array($orden->estado, $estadosEjecutados, true))
-                                L {{ number_format((float) $detalle->monto, 2, ',', '.') }}
+                            @if ($detalle->conciliacion?->estado === 'cerrada')
+                                L {{ number_format((float) $detalle->conciliacion->monto_real, 2, ',', '.') }}
                             @else
                                 —
                             @endif
@@ -205,7 +209,7 @@
         </tbody>
     </table>
 
-    <p class="note">Las cantidades de combustible son estimaciones calculadas con el precio vigente actual en San Pedro Sula; no son lecturas históricas guardadas en la orden.</p>
+    <p class="note">El monto real conciliado incluye solo detalles cerrados contablemente; los detalles sin cierre se muestran como —. Las cantidades de combustible son estimaciones con la tarifa almacenada o vigente aplicable, no lecturas del odómetro.</p>
     <footer class="footer">GEOCOM · Reporte generado por el Portal Web</footer>
 </body>
 </html>

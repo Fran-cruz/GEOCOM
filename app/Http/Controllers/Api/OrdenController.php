@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Auditoria;
 use App\Models\{DetalleOrden, Evidencia, Gasolinera, Orden, Solicitud};
 use App\Models\Vehiculo;
 use App\Notifications\{OrdenAsignada, OrdenCompletada};
 use App\Services\CombustibleEstimator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class OrdenController extends Controller
 {
@@ -56,11 +59,38 @@ class OrdenController extends Controller
             'detalles.*.monto'           => 'required|numeric|min:0.01|max:99999999.99',
         ]);
 
-        $solicitud = Solicitud::findOrFail($datos['solicitud_id']);
-        abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
+        $destinos = array_column($datos['detalles'], 'tipo_destino');
+        if (count($destinos) !== count(array_unique($destinos))) {
+            throw ValidationException::withMessages([
+                'detalles' => 'Solo se permite un detalle por cada tipo de destino.',
+            ]);
+        }
 
         // Transacción: orden + líneas + cambio de estado de la solicitud, o nada
-        $orden = DB::transaction(function () use ($datos, $solicitud, $request) {
+        $orden = DB::transaction(function () use ($datos, $request, $destinos) {
+            $solicitud = Solicitud::whereKey($datos['solicitud_id'])->lockForUpdate()->firstOrFail();
+            abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
+            abort_if(
+                Orden::where('solicitud_id', $solicitud->id)->exists(),
+                422,
+                'La solicitud ya tiene una orden asignada.'
+            );
+            $tiposSolicitados = $solicitud->tiposDestino();
+            sort($tiposSolicitados);
+            $tiposAsignados = $destinos;
+            sort($tiposAsignados);
+            abort_unless(
+                $tiposAsignados === $tiposSolicitados,
+                422,
+                'Los destinos de la orden deben coincidir con la solicitud.'
+            );
+            $detalleVehiculo = collect($datos['detalles'])->firstWhere('tipo_destino', 'vehiculo');
+            abort_unless(
+                ! $detalleVehiculo || (int) $detalleVehiculo['vehiculo_id'] === (int) $solicitud->vehiculo_id,
+                422,
+                'El vehículo de la orden debe coincidir con el vehículo solicitado.'
+            );
+
             $ahora = now();
 
             $orden = Orden::create([
@@ -97,6 +127,20 @@ class OrdenController extends Controller
             }
 
             $solicitud->update(['estado' => 'aprobada']);
+            Auditoria::registrar(
+                $request,
+                'orden.emitir',
+                'orden',
+                (int) $orden->id,
+                null,
+                [
+                    'numero_orden' => $orden->numero_orden,
+                    'solicitud_id' => $solicitud->id,
+                    'estado' => $orden->estado,
+                    'horas_vigencia' => $orden->horas_vigencia,
+                    'detalles' => $orden->detalles()->get(['tipo_destino', 'vehiculo_id', 'monto'])->toArray(),
+                ]
+            );
 
             return $orden;
         });
@@ -166,33 +210,51 @@ class OrdenController extends Controller
     {
         $datos = $request->validate([
             'horas_vigencia' => 'required|integer|between:1,3',
+            'password' => 'required|string',
         ]);
 
-        $orden = Orden::with(['detalles', 'gasolinera', 'conductor.usuario'])->findOrFail($id);
+        if (! Hash::check($datos['password'], $request->user()->password)) {
+            throw ValidationException::withMessages([
+                'password' => 'La contraseña del administrador es incorrecta.',
+            ]);
+        }
 
-        abort_unless($orden->estado === 'vencida', 422, 'Solo se pueden rehabilitar órdenes vencidas.');
+        $orden = DB::transaction(function () use ($datos, $id, $request) {
+            $orden = Orden::whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($orden->estado === 'vencida', 422, 'Solo se pueden rehabilitar órdenes vencidas.');
 
-        $ahora = now();
+            $anteriores = $orden->only(['estado', 'horas_vigencia', 'vence_asignacion']);
+            $ahora = now();
+            $orden->update([
+                'estado'           => 'abierta_tarde',
+                'horas_vigencia'   => $datos['horas_vigencia'],
+                'justificacion'    => null,
+                'asignado_por'     => $request->user()->id,
+                'fecha_asignacion' => $ahora,
+                'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
+                'fecha_apertura'   => $ahora,
+                'vence_apertura'   => $ahora->copy()->addMinutes(15),
+                'fecha_completada' => null,
+            ]);
+            Auditoria::registrar(
+                $request,
+                'orden.rehabilitar',
+                'orden',
+                (int) $orden->id,
+                $anteriores,
+                $orden->fresh()->only(['estado', 'horas_vigencia', 'vence_asignacion'])
+            );
 
-        $orden->update([
-            'estado'           => 'abierta_tarde',
-            'horas_vigencia'   => $datos['horas_vigencia'],
-            'justificacion'    => null,
-            'asignado_por'     => $request->user()->id,
-            'fecha_asignacion' => $ahora,
-            'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
-            'fecha_apertura'   => $ahora,
-            'vence_apertura'   => $ahora->copy()->addMinutes(15),
-            'fecha_completada' => null,
-        ]);
+            return $orden->fresh([
+                'detalles.vehiculo',
+                'gasolinera',
+                'conductor.usuario',
+            ]);
+        });
 
         $orden->avisar(new OrdenAsignada($orden));
 
-        return response()->json($orden->fresh([
-            'detalles.vehiculo',
-            'gasolinera',
-            'conductor.usuario',
-        ]));
+        return response()->json($orden);
     }
 
     public function show(Request $request, string $id)

@@ -29,6 +29,8 @@ class HandleInertiaRequests extends Middleware
                 'can_operate' => $usuario?->can('web_operativo') ?? false,
                 'can_consult' => $usuario?->can('web_consulta') ?? false,
             ],
+            'can_operate' => $usuario?->can('web_operativo') ?? false,
+            'can_consult' => $usuario?->can('web_consulta') ?? false,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

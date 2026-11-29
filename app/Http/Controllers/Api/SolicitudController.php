@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Auditoria;
 use App\Models\Solicitud;
 use Illuminate\Http\Request;
 
@@ -34,7 +35,17 @@ class SolicitudController extends Controller
             'descripcion_actividad' => 'required|string|max:1000',
         ]);
 
-        $solicitud = Solicitud::create($datos + ['conductor_id' => $conductor->id]);
+        $solicitud = Solicitud::create([
+            'conductor_id' => $conductor->id,
+            'tipo_destino' => $datos['tipo_destino'],
+            'vehiculo_id' => in_array($datos['tipo_destino'], ['vehiculo', 'ambos'], true)
+                ? ($datos['vehiculo_id'] ?? null)
+                : null,
+            'descripcion_mgp' => in_array($datos['tipo_destino'], ['mgp', 'ambos'], true)
+                ? ($datos['descripcion_mgp'] ?? null)
+                : null,
+            'descripcion_actividad' => $datos['descripcion_actividad'],
+        ]);
 
         return response()->json($solicitud->load('vehiculo'), 201);
     }
@@ -71,17 +82,24 @@ class SolicitudController extends Controller
     }
 
     // El admin rechaza una solicitud pendiente. No se genera orden.
-    public function rechazar(string $id)
+    public function rechazar(Request $request, string $id)
     {
-        $solicitud = Solicitud::findOrFail($id);
+        $solicitud = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $id) {
+            $solicitud = Solicitud::whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($solicitud->estado === 'pendiente', 422, 'Solo se pueden rechazar solicitudes pendientes.');
+            $anteriores = $solicitud->only(['estado']);
+            $solicitud->update(['estado' => 'rechazada']);
+            Auditoria::registrar(
+                $request,
+                'solicitud.rechazar',
+                'solicitud',
+                (int) $solicitud->id,
+                $anteriores,
+                $solicitud->only(['estado'])
+            );
 
-        abort_unless(
-            $solicitud->estado === 'pendiente',
-            422,
-            'Solo se pueden rechazar solicitudes pendientes.'
-        );
-
-        $solicitud->update(['estado' => 'rechazada']);
+            return $solicitud;
+        });
 
         return response()->json($solicitud->load('conductor.usuario:id,name', 'vehiculo'));
     }

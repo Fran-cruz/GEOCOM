@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\ConductorWebController;
+use App\Http\Controllers\AuditoriaController;
+use App\Http\Controllers\CierreContableController;
+use App\Http\Controllers\CombustibleWebController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GasolineraWebController;
 use App\Http\Controllers\OrdenWebController;
@@ -31,8 +34,26 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
     Route::get('/reportes', [ReporteWebController::class, 'index'])->name('web.reportes.index');
     Route::get('/reportes/exportar-pdf', [ReporteWebController::class, 'exportarPdf'])
         ->name('web.reportes.pdf');
+    Route::get('/cierre-contable', [CierreContableController::class, 'index'])
+        ->name('web.cierre-contable.index');
+    Route::get('/auditoria', [AuditoriaController::class, 'index'])
+        ->name('web.auditoria.index');
+    Route::get('/combustibles', [CombustibleWebController::class, 'index'])
+        ->name('web.combustibles.index');
+
+    Route::middleware('can:contabilidad')->group(function () {
+        Route::put('/cierre-contable/detalles/{detalleId}', [CierreContableController::class, 'guardar'])
+            ->name('web.cierre-contable.guardar');
+        Route::post('/cierre-contable/detalles/{detalleId}/cerrar', [CierreContableController::class, 'cerrar'])
+            ->name('web.cierre-contable.cerrar');
+    });
 
     Route::middleware('can:web_operativo')->group(function () {
+        Route::post('/cierre-contable/detalles/{detalleId}/reabrir', [CierreContableController::class, 'reabrir'])
+            ->name('web.cierre-contable.reabrir');
+        Route::put('/combustibles/{id}', [CombustibleWebController::class, 'actualizar'])
+            ->name('web.combustibles.actualizar');
+
         Route::post('/solicitudes/{id}/rechazar', [SolicitudWebController::class, 'rechazar'])
             ->name('web.solicitudes.rechazar');
         Route::post('/ordenes', [OrdenWebController::class, 'store'])->name('web.ordenes.store');
