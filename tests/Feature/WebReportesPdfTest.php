@@ -104,6 +104,15 @@ class WebReportesPdfTest extends TestCase
                 ->where('resumen.vencidas', 0)
                 ->where('por_combustible.0.tipo_combustible', 'diesel')
                 ->where('top_conductores.0.id', $catalogos['conductor']->id)
+                ->has('conductores.0.usuario.id')
+                ->has('gasolineras.0.nombre')
+                ->has('vehiculos.0.rendimiento_km_litro')
+                ->has('ordenes.data', 1)
+                ->where('ordenes.per_page', 15)
+                ->where('ordenes.data.0.detalles.0.precio_galon', '50.00')
+                ->where('ordenes.data.0.detalles.0.galones_estimados', '5.00')
+                ->where('ordenes.data.0.detalles.0.litros_estimados', 18.93)
+                ->where('ordenes.data.0.detalles.0.km_estimados', '151.42')
                 ->where('export_pdf_url', route('web.reportes.pdf', $filters)));
     }
 

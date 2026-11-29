@@ -42,12 +42,14 @@ class OrdenWebController extends Controller
             'estado' => ['nullable', 'in:'.implode(',', self::ESTADOS_ORDEN)],
             'conductor_id' => ['nullable', 'exists:conductores,id'],
             'gasolinera_id' => ['nullable', 'exists:gasolineras,id'],
+            'vehiculo_id' => ['nullable', 'integer', 'exists:vehiculos,id'],
             'desde' => ['nullable', 'date'],
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ], [
             'estado.in' => 'El estado seleccionado no es válido.',
             'conductor_id.exists' => 'El conductor seleccionado no existe.',
             'gasolinera_id.exists' => 'La gasolinera seleccionada no existe.',
+            'vehiculo_id.exists' => 'El vehículo seleccionado no existe.',
             'desde.date' => 'La fecha inicial no es válida.',
             'hasta.date' => 'La fecha final no es válida.',
             'hasta.after_or_equal' => 'La fecha final debe ser igual o posterior a la inicial.',
@@ -57,6 +59,10 @@ class OrdenWebController extends Controller
                 ->when($filtros['estado'] ?? null, fn ($query, $value) => $query->where('estado', $value))
                 ->when($filtros['conductor_id'] ?? null, fn ($query, $value) => $query->where('conductor_id', $value))
                 ->when($filtros['gasolinera_id'] ?? null, fn ($query, $value) => $query->where('gasolinera_id', $value))
+                ->when($filtros['vehiculo_id'] ?? null, fn ($query, $value) => $query->whereHas(
+                    'detalles',
+                    fn ($detalle) => $detalle->where('vehiculo_id', $value)
+                ))
                 ->when($filtros['desde'] ?? null, fn ($query, $value) => $query->whereDate('fecha_asignacion', '>=', $value))
                 ->when($filtros['hasta'] ?? null, fn ($query, $value) => $query->whereDate('fecha_asignacion', '<=', $value))
                 ->latest('fecha_asignacion')

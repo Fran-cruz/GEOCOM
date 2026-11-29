@@ -33,10 +33,35 @@ class ReporteWebController extends Controller
     {
         $filtros = $this->validarFiltros($request);
         $datos = $this->calcularReporte($filtros);
+        $ordenes = $this->ordenesEjecutadasFiltradas($filtros)
+            ->with([
+                'conductor.usuario:id,name',
+                'gasolinera',
+                'detalles.vehiculo',
+            ])
+            ->orderByDesc('fecha_completada')
+            ->paginate(15)
+            ->withQueryString();
+        $this->adjuntarEstimaciones($ordenes);
 
         return Inertia::render('Reportes/Index', [
             'filtros' => $filtros,
             ...$datos,
+            'conductores' => Conductor::query()
+                ->with('usuario:id,name')
+                ->join('users', 'users.id', '=', 'conductores.usuario_id')
+                ->orderBy('users.name')
+                ->select('conductores.*')
+                ->get(),
+            'gasolineras' => Gasolinera::query()
+                ->select('id', 'nombre')
+                ->orderBy('nombre')
+                ->get(),
+            'vehiculos' => Vehiculo::query()
+                ->select('id', 'placa', 'marca', 'modelo', 'rendimiento_km_litro')
+                ->orderBy('placa')
+                ->get(),
+            'ordenes' => $ordenes,
             'export_pdf_url' => route('web.reportes.pdf', $filtros),
         ]);
     }

@@ -48,6 +48,93 @@ class WebOperacionesTest extends TestCase
         }
     }
 
+    public function test_order_and_solicitud_indexes_apply_server_side_filters(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $this->loginAs($admin);
+        [$conductor, $vehiculo, $gasolinera] = $this->createOperationalCatalog();
+        $vehiculoFiltrado = Vehiculo::create([
+            'placa' => 'WEB-'.strtoupper(Str::random(6)),
+            'marca' => 'GEOCOM',
+            'modelo' => 'Filtrado',
+        ]);
+        $otroUsuario = $this->userWithRole('conductor');
+        $otroConductor = Conductor::create([
+            'usuario_id' => $otroUsuario->id,
+            'telefono' => '555-'.random_int(1000, 9999),
+            'cargo' => 'Operador',
+        ]);
+
+        $solicitudMgp = Solicitud::create([
+            'conductor_id' => $conductor->id,
+            'tipo_destino' => 'mgp',
+            'descripcion_mgp' => 'Motor portátil',
+            'descripcion_actividad' => 'Solicitud MGP',
+            'estado' => 'pendiente',
+        ]);
+        Solicitud::create([
+            'conductor_id' => $conductor->id,
+            'tipo_destino' => 'ambos',
+            'vehiculo_id' => $vehiculo->id,
+            'descripcion_mgp' => 'Equipo auxiliar',
+            'descripcion_actividad' => 'Solicitud mixta',
+            'estado' => 'pendiente',
+        ]);
+        Solicitud::create([
+            'conductor_id' => $otroConductor->id,
+            'tipo_destino' => 'mgp',
+            'descripcion_mgp' => 'Otro motor portátil',
+            'descripcion_actividad' => 'Solicitud de otro conductor',
+            'estado' => 'pendiente',
+        ]);
+
+        $this->get('/solicitudes?'.http_build_query([
+            'estado' => 'pendiente',
+            'conductor_id' => $conductor->id,
+            'destino' => 'mgp',
+        ]))->assertInertia(fn (Assert $page) => $page
+            ->component('Solicitudes/Index', false)
+            ->where('filtros.estado', 'pendiente')
+            ->where('filtros.conductor_id', (string) $conductor->id)
+            ->where('filtros.destino', 'mgp')
+            ->has('solicitudes.data', 1)
+            ->where('solicitudes.data.0.id', $solicitudMgp->id)
+            ->has('conductores'));
+
+        $ordenes = [];
+        foreach ([$vehiculo, $vehiculoFiltrado] as $vehiculoOrden) {
+            $solicitud = $this->createSolicitud($conductor, $vehiculoOrden, 'Orden filtrada por vehículo');
+            $orden = Orden::create([
+                'numero_orden' => 'ORD-'.now()->format('Ymd').'-'.strtoupper(Str::random(5)),
+                'solicitud_id' => $solicitud->id,
+                'conductor_id' => $conductor->id,
+                'gasolinera_id' => $gasolinera->id,
+                'asignado_por' => $admin->id,
+                'estado' => 'pendiente',
+                'horas_vigencia' => 1,
+                'fecha_asignacion' => now(),
+                'vence_asignacion' => now()->addHour(),
+            ]);
+            $orden->detalles()->create([
+                'tipo_destino' => 'vehiculo',
+                'vehiculo_id' => $vehiculoOrden->id,
+                'tipo_combustible' => 'diesel',
+                'monto' => 100,
+            ]);
+            $ordenes[] = $orden;
+        }
+
+        $this->get('/ordenes?'.http_build_query([
+            'estado' => 'pendiente',
+            'vehiculo_id' => $vehiculoFiltrado->id,
+        ]))->assertInertia(fn (Assert $page) => $page
+            ->component('Ordenes/Index', false)
+            ->where('filtros.estado', 'pendiente')
+            ->where('filtros.vehiculo_id', (string) $vehiculoFiltrado->id)
+            ->has('ordenes.data', 1)
+            ->where('ordenes.data.0.id', $ordenes[1]->id));
+    }
+
     public function test_web_validation_messages_are_spanish_even_when_app_locale_is_english(): void
     {
         $this->loginAs($this->userWithRole('admin'));
