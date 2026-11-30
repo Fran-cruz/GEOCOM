@@ -68,7 +68,7 @@ function submit() {
                 <div class="form-panel__inner">
                     <div class="login-brand">
                         <img
-                            src="/images/logo-gestcom.png"
+                            src="/Images/logo-gestcom.png"
                             alt="GESTCOM"
                             class="login-brand__logo"
                         >

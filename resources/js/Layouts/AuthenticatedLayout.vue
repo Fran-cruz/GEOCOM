@@ -74,7 +74,7 @@ watch(currentPath, closeMobileMenu);
                     @click="closeMobileMenu"
                 >
                     <img
-                        src="/images/logo-gestcom.png"
+                        src="/Images/logo-gestcom.png"
                         alt="GESTCOM"
                         class="h-14 w-14 shrink-0 rounded-xl bg-white object-contain p-1"
                     >
