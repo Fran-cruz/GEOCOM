@@ -1,7 +1,3 @@
-INSERT INTO roles (id, nombre, etiqueta, created_at, updated_at) VALUES
-                                                                     (1, 'admin', 'Administrador', NOW(), NOW()),
-                                                                     (2, 'contabilidad', 'Contabilidad', NOW(), NOW()),
-                                                                     (3, 'conductor', 'Conductor', NOW(), NOW());
 INSERT INTO users (id, name, email, password, created_at, updated_at) VALUES
                                                                           (1, 'Carlos Mendoza', 'cmendoza@empresa.com', '$2y$12$gW2LI4WmLi0vF8xxGv8yguJsbrDo68hc/SaaaQBnfDnyEABm/UHHe', NOW(), NOW()),
                                                                           (2, 'Maria Elena Suazo', 'msuazo@empresa.com', '$2y$12$gW2LI4WmLi0vF8xxGv8yguJsbrDo68hc/SaaaQBnfDnyEABm/UHHe', NOW(), NOW()),
