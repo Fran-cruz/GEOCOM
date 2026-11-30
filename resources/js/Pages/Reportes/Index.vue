@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
+import Pagination from '@/Components/Pagination.vue';
 
 const props = defineProps({
     filtros: {
@@ -12,6 +13,18 @@ const props = defineProps({
     resumen: {
         type: Object,
         default: () => ({}),
+    },
+    conductores: {
+        type: Array,
+        default: () => [],
+    },
+    gasolineras: {
+        type: Array,
+        default: () => [],
+    },
+    vehiculos: {
+        type: Array,
+        default: () => [],
     },
     porConductor: {
         type: Array,
@@ -46,8 +59,8 @@ const props = defineProps({
         default: '/reportes/exportar-pdf',
     },
     ordenes: {
-        type: Array,
-        default: null,
+        type: Object,
+        default: () => ({ data: [], links: [] }),
     },
 });
 
@@ -68,7 +81,6 @@ const estados = [
     { value: 'completada', label: 'Completada' },
     { value: 'completada_tarde', label: 'Completada tarde' },
     { value: 'vencida', label: 'Vencida' },
-    { value: 'cancelada', label: 'Cancelada' },
 ];
 
 const summaryCards = computed(() => [
@@ -78,6 +90,13 @@ const summaryCards = computed(() => [
         detail: `${Number(props.resumen.cantidad_ordenes || 0)} órdenes ejecutadas`,
         accent: 'bg-[#EEE7FA] text-[#6042A6]',
         icon: 'currency',
+    },
+    {
+        label: 'Monto real conciliado',
+        value: formatCurrency(props.resumen.monto_contabilizado),
+        detail: `${numberFormat(props.resumen.detalles_conciliados)} detalles cerrados`,
+        accent: 'bg-violet-50 text-violet-700',
+        icon: 'reconciled',
     },
     {
         label: 'Órdenes ejecutadas',
@@ -137,29 +156,6 @@ const fuelSummaries = computed(() => {
     });
 });
 
-const driverOptions = computed(() => {
-    const source = props.top_conductores.length ? props.top_conductores : props.porConductor;
-    return source.map((item) => ({
-        id: item.id ?? item.conductor_id,
-        name: item.nombre ?? item.nombre_conductor ?? 'Conductor',
-    })).filter((item) => item.id);
-});
-
-const stationOptions = computed(() => {
-    const source = props.top_gasolineras.length ? props.top_gasolineras : props.porGasolinera;
-    return source.map((item) => ({
-        id: item.id ?? item.gasolinera_id,
-        name: item.nombre ?? item.nombre_gasolinera ?? 'Gasolinera',
-    })).filter((item) => item.id);
-});
-
-const vehicleOptions = computed(() => props.por_vehiculo
-    .map((item) => ({
-        id: item.id,
-        name: [item.placa, item.descripcion].filter(Boolean).join(' · ') || 'Vehículo',
-    }))
-    .filter((item) => item.id));
-
 const exportPdfUrl = computed(() => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
@@ -190,6 +186,11 @@ watch(filters, () => {
 });
 
 onBeforeUnmount(() => clearTimeout(filterTimeout));
+watch(() => props.filtros, (value) => {
+    Object.keys(filters).forEach((key) => {
+        filters[key] = value[key] || '';
+    });
+}, { deep: true });
 
 const clearFilters = () => {
     Object.keys(filters).forEach((key) => {
@@ -310,7 +311,7 @@ function orderDestination(order) {
                             class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 outline-none transition focus:border-[#6042A6] focus:ring-2 focus:ring-[#6042A6]/10"
                         >
                             <option value="">Todos los conductores</option>
-                            <option v-for="item in driverOptions" :key="item.id" :value="item.id">{{ item.name }}</option>
+                            <option v-for="item in conductores" :key="item.id" :value="item.id">{{ item.usuario?.name || `Conductor #${item.id}` }}</option>
                         </select>
                     </div>
                     <div>
@@ -321,7 +322,7 @@ function orderDestination(order) {
                             class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 outline-none transition focus:border-[#6042A6] focus:ring-2 focus:ring-[#6042A6]/10"
                         >
                             <option value="">Todas las gasolineras</option>
-                            <option v-for="item in stationOptions" :key="item.id" :value="item.id">{{ item.name }}</option>
+                            <option v-for="item in gasolineras" :key="item.id" :value="item.id">{{ item.nombre }}</option>
                         </select>
                     </div>
                     <div>
@@ -332,7 +333,7 @@ function orderDestination(order) {
                             class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 outline-none transition focus:border-[#6042A6] focus:ring-2 focus:ring-[#6042A6]/10"
                         >
                             <option value="">Todos los vehículos</option>
-                            <option v-for="item in vehicleOptions" :key="item.id" :value="item.id">{{ item.name }}</option>
+                            <option v-for="item in vehiculos" :key="item.id" :value="item.id">{{ item.placa }} · {{ item.marca }} {{ item.modelo }}</option>
                         </select>
                     </div>
                     <div>
@@ -349,7 +350,7 @@ function orderDestination(order) {
                 </div>
             </section>
 
-            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6" aria-label="Resumen ejecutivo">
+            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7" aria-label="Resumen ejecutivo">
                 <article v-for="card in summaryCards" :key="card.label" class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
                     <div class="flex items-start justify-between gap-2">
                         <p class="text-[11px] font-medium leading-5 text-slate-500">{{ card.label }}</p>
@@ -371,6 +372,9 @@ function orderDestination(order) {
                             </svg>
                             <svg v-else-if="card.icon === 'average'" viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
                                 <path d="M4 15.5h12M6 12l3-3 2 2 4-5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
+                            </svg>
+                            <svg v-else-if="card.icon === 'reconciled'" viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
+                                <path d="M10 3v14m4-10c0-1.1-1.8-2-4-2S6 5.9 6 7s1.8 2 4 2 4 .9 4 2-1.8 2-4 2-4-.9-4-2" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" />
                             </svg>
                             <svg v-else viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
                                 <path d="M10 2.8 16 5v4.8c0 3.5-2.5 6.1-6 7.4-3.5-1.3-6-3.9-6-7.4V5l6-2.2Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.4" />
@@ -479,11 +483,7 @@ function orderDestination(order) {
                     </a>
                 </div>
 
-                <div v-if="ordenes === null" class="px-6 py-10 text-center">
-                    <p class="text-sm font-semibold text-slate-700">El detalle de órdenes no está disponible en esta respuesta.</p>
-                    <p class="mt-1 text-xs text-slate-500">El controlador actual envía los resúmenes; usa Exportar PDF para consultar las órdenes filtradas.</p>
-                </div>
-                <div v-else-if="ordenes.length === 0" class="px-6 py-10 text-center text-sm text-slate-500">
+                <div v-if="ordenes.data.length === 0" class="px-6 py-10 text-center text-sm text-slate-500">
                     No hay órdenes para los filtros seleccionados.
                 </div>
                 <div v-else class="overflow-x-auto">
@@ -496,11 +496,12 @@ function orderDestination(order) {
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Gasolinera</th>
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Vehículo / destino</th>
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Estado</th>
-                                <th class="px-5 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Monto</th>
+                                <th class="px-5 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Autorizado</th>
+                                <th class="px-5 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Real conciliado</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="order in ordenes" :key="order.id" class="transition hover:bg-slate-50/70">
+                            <tr v-for="order in ordenes.data" :key="order.id" class="transition hover:bg-slate-50/70">
                                 <td class="whitespace-nowrap px-5 py-3.5">
                                     <Link :href="`/ordenes/${order.id}`" class="text-xs font-bold text-[#6042A6] hover:underline">
                                         {{ order.numero_orden || `Orden #${order.id}` }}
@@ -514,9 +515,15 @@ function orderDestination(order) {
                                 <td class="whitespace-nowrap px-5 py-3.5 text-right text-xs font-semibold text-slate-800">
                                     {{ formatCurrency((order.detalles || []).reduce((total, detail) => total + Number(detail.monto || 0), 0)) }}
                                 </td>
+                                <td class="whitespace-nowrap px-5 py-3.5 text-right text-xs font-semibold text-emerald-700">
+                                    {{ formatCurrency((order.detalles || []).reduce((total, detail) => total + (detail.conciliacion?.estado === 'cerrada' ? Number(detail.conciliacion.monto_real || 0) : 0), 0)) }}
+                                </td>
                             </tr>
                         </tbody>
                     </table>
+                </div>
+                <div class="border-t border-slate-100 px-5 py-3">
+                    <Pagination :links="ordenes.links || []" />
                 </div>
             </section>
         </div>

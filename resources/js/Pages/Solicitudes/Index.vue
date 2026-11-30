@@ -14,6 +14,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    conductores: {
+        type: Array,
+        default: () => [],
+    },
     gasolineras: {
         type: Array,
         default: () => [],
@@ -29,9 +33,9 @@ const canOperate = computed(() => Boolean(page.props.auth?.can_operate ?? page.p
 const queryParams = () => new URLSearchParams(page.url.split('?')[1] || '');
 const filters = reactive({
     estado: props.filtros.estado || '',
-    conductor_id: queryParams().get('conductor_id') || '',
-    tipo_destino: queryParams().get('tipo_destino') || '',
-    actividad: queryParams().get('actividad') || '',
+    conductor_id: props.filtros.conductor_id || '',
+    tipo_destino: props.filtros.tipo_destino || '',
+    actividad: props.filtros.actividad || '',
 });
 const statusOptions = [
     { value: '', label: 'Todas' },
@@ -45,34 +49,17 @@ const destinationOptions = [
     { value: 'mgp', label: 'MGP' },
     { value: 'ambos', label: 'Ambos' },
 ];
-const conductores = computed(() => {
-    const unicos = new Map();
-    (props.solicitudes.data || []).forEach((solicitud) => {
-        const conductor = solicitud.conductor;
-        if (conductor && !unicos.has(String(conductor.id))) {
-            unicos.set(String(conductor.id), {
-                id: String(conductor.id),
-                nombre: conductor.usuario?.name || `Conductor #${conductor.id}`,
-            });
-        }
-    });
+const solicitudesVisibles = computed(() => props.solicitudes.data || []);
 
-    return [...unicos.values()];
-});
-const solicitudesVisibles = computed(() => (props.solicitudes.data || []).filter((solicitud) => {
-    const conductorId = String(solicitud.conductor_id || solicitud.conductor?.id || '');
-    const actividad = `${solicitud.descripcion_actividad || ''} ${solicitud.descripcion_mgp || ''}`.toLocaleLowerCase('es');
-
-    return (!filters.conductor_id || conductorId === filters.conductor_id)
-        && (!filters.tipo_destino || solicitud.tipo_destino === filters.tipo_destino)
-        && (!filters.actividad || actividad.includes(filters.actividad.trim().toLocaleLowerCase('es')));
-}));
-
-watch(() => props.filtros.estado, (estado) => {
-    filters.estado = estado || '';
-});
+watch(() => props.filtros, (value) => {
+    filters.estado = value.estado || '';
+    filters.conductor_id = value.conductor_id || '';
+    filters.tipo_destino = value.tipo_destino || '';
+    filters.actividad = value.actividad || '';
+}, { deep: true });
 watch(() => page.url, () => {
     const params = queryParams();
+    filters.estado = params.get('estado') || '';
     filters.conductor_id = params.get('conductor_id') || '';
     filters.tipo_destino = params.get('tipo_destino') || '';
     filters.actividad = params.get('actividad') || '';
@@ -170,7 +157,7 @@ const formatDate = (value) => {
                             @change="applyFilters"
                         >
                             <option value="">Todos los conductores</option>
-                            <option v-for="conductor in conductores" :key="conductor.id" :value="conductor.id">{{ conductor.nombre }}</option>
+                            <option v-for="conductor in conductores" :key="conductor.id" :value="conductor.id">{{ conductor.usuario?.name || `Conductor #${conductor.id}` }}</option>
                         </select>
                     </label>
                     <label class="text-xs font-semibold text-[#706A7A]">
