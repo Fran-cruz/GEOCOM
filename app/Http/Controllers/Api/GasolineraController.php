@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Gasolinera;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class GasolineraController extends Controller
 {
@@ -19,8 +20,14 @@ class GasolineraController extends Controller
         $datos = $request->validate([
             'nombre'    => 'required|string|max:100',
             'direccion' => 'nullable|string|max:255',
-            'codigo_qr' => 'nullable|string|max:100|unique:gasolineras,codigo_qr', // texto del QR físico
             'requiere_qr' => 'sometimes|boolean',
+            'codigo_qr' => [
+                Rule::requiredIf(fn () => $request->boolean('requiere_qr', true)),
+                'nullable',
+                'string',
+                'max:100',
+                'unique:gasolineras,codigo_qr',
+            ], // texto del QR físico
         ]);
 
         return response()->json(Gasolinera::create($datos), 201);
@@ -43,6 +50,15 @@ class GasolineraController extends Controller
             'activo'    => 'sometimes|boolean',
             'requiere_qr' => 'sometimes|boolean',
         ]);
+
+        $requiereQr = $datos['requiere_qr'] ?? $gasolinera->requiere_qr;
+        $codigoQr = $datos['codigo_qr'] ?? $gasolinera->codigo_qr;
+
+        if ($requiereQr && ! filled($codigoQr)) {
+            throw ValidationException::withMessages([
+                'codigo_qr' => 'El código QR es obligatorio cuando la gasolinera requiere QR.',
+            ]);
+        }
 
         $gasolinera->update($datos);
 

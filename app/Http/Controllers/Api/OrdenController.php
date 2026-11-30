@@ -62,25 +62,33 @@ class OrdenController extends Controller
         $orden = DB::transaction(function () use ($datos, $solicitud, $request) {
             $ahora = now();
 
-            $gasolineraId = $solicitud->es_foranea
-                ? Gasolinera::where('nombre', 'Foránea')->where('activo', true)->value('id')
-                : ($datos['gasolinera_id'] ?? null);
+            $gasolinera = $solicitud->es_foranea
+                ? Gasolinera::where('nombre', 'Foránea')->where('activo', true)->first()
+                : Gasolinera::where('activo', true)->find($datos['gasolinera_id'] ?? null);
 
-            abort_unless($gasolineraId, 422, 'La gasolinera Foránea no está configurada.');
+            abort_unless(
+                $gasolinera,
+                422,
+                $solicitud->es_foranea
+                    ? 'La gasolinera Foránea no está configurada.'
+                    : 'La gasolinera no está disponible.'
+            );
+
+            $sinQr = $solicitud->es_foranea || ! $gasolinera->requiere_qr;
 
             $orden = Orden::create([
                 // Ej.: ORD-20261110-A1B2C
                 'numero_orden'     => 'ORD-' . $ahora->format('Ymd') . '-' . strtoupper(Str::random(5)),
                 'solicitud_id'     => $solicitud->id,
                 'conductor_id'     => $solicitud->conductor_id,
-                'gasolinera_id'    => $gasolineraId,
+                'gasolinera_id'    => $gasolinera->id,
                 'asignado_por'     => $request->user()->id,
-                'estado'           => $solicitud->es_foranea ? 'abierta' : 'pendiente',
+                'estado'           => $sinQr ? 'abierta' : 'pendiente',
                 'horas_vigencia'   => $datos['horas_vigencia'],
                 'fecha_asignacion' => $ahora,
                 'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
-                'fecha_apertura'   => $solicitud->es_foranea ? $ahora : null,
-                'vence_apertura'   => $solicitud->es_foranea ? $ahora->copy()->addMinutes(15) : null,
+                'fecha_apertura'   => $sinQr ? $ahora : null,
+                'vence_apertura'   => $sinQr ? $ahora->copy()->addMinutes(15) : null,
             ]);
 
             foreach ($datos['detalles'] as $linea) {

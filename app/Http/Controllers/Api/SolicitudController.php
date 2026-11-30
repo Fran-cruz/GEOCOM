@@ -55,6 +55,7 @@ class SolicitudController extends Controller
             'vehiculo_id'           => 'required_if:tipo_destino,vehiculo,ambos|nullable|exists:vehiculos,id',
             'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|max:150',
             'descripcion_actividad' => 'required|string|max:1000',
+            'es_foranea'            => 'sometimes|boolean',
         ]);
 
         $solicitud->update([
@@ -66,7 +67,7 @@ class SolicitudController extends Controller
                 ? ($datos['descripcion_mgp'] ?? null)
                 : null,
             'descripcion_actividad' => $datos['descripcion_actividad'],
-            'es_foranea'            => $datos['es_foranea'] ?? false,
+            'es_foranea'            => $datos['es_foranea'] ?? $solicitud->es_foranea,
         ]);
 
         return response()->json($solicitud->fresh('vehiculo'));
