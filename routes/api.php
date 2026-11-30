@@ -31,6 +31,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('solicitudes', [SolicitudController::class, 'store']);
         Route::put('solicitudes/{id}', [SolicitudController::class, 'update']);
         Route::post('ordenes/escanear', [OrdenController::class, 'escanear']);
+        Route::post('ordenes/{id}/abrir', [OrdenController::class, 'abrir']);
         Route::post('detalle-ordenes/{id}/evidencia', [OrdenController::class, 'subirEvidencia']);
     });
 

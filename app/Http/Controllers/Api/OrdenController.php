@@ -19,7 +19,7 @@ class OrdenController extends Controller
         Orden::marcarVencidas(); // respaldo: actualiza vencimientos antes de listar
 
         // when() aplica cada filtro solo si viene en la petición
-        $consulta = Orden::with(['conductor.usuario:id,name', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])
+        $consulta = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])
             ->when($request->estado, function ($q, $v) {
                 $estados = array_filter(array_map('trim', explode(',', $v)));
 
@@ -74,8 +74,6 @@ class OrdenController extends Controller
                     : 'La gasolinera no está disponible.'
             );
 
-            $sinQr = $solicitud->es_foranea || ! $gasolinera->requiere_qr;
-
             $orden = Orden::create([
                 // Ej.: ORD-20261110-A1B2C
                 'numero_orden'     => 'ORD-' . $ahora->format('Ymd') . '-' . strtoupper(Str::random(5)),
@@ -83,12 +81,12 @@ class OrdenController extends Controller
                 'conductor_id'     => $solicitud->conductor_id,
                 'gasolinera_id'    => $gasolinera->id,
                 'asignado_por'     => $request->user()->id,
-                'estado'           => $sinQr ? 'abierta' : 'pendiente',
+                'estado'           => 'pendiente',
                 'horas_vigencia'   => $datos['horas_vigencia'],
                 'fecha_asignacion' => $ahora,
                 'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
-                'fecha_apertura'   => $sinQr ? $ahora : null,
-                'vence_apertura'   => $sinQr ? $ahora->copy()->addMinutes(15) : null,
+                'fecha_apertura'   => null,
+                'vence_apertura'   => null,
             ]);
 
             foreach ($datos['detalles'] as $linea) {
@@ -200,7 +198,7 @@ class OrdenController extends Controller
     {
         Orden::marcarVencidas();
 
-        $orden = Orden::with(['conductor.usuario:id,name', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])->findOrFail($id);
+        $orden = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])->findOrFail($id);
 
         if ($conductor = $request->user()->conductor) {
             abort_if($orden->conductor_id !== $conductor->id, 403); // no es suya
@@ -242,6 +240,42 @@ class OrdenController extends Controller
         ]);
 
         return $orden->load('detalles.vehiculo', 'gasolinera', 'detalles.evidencias');
+    }
+
+    // El conductor abre desde la app una orden de una gasolinera sin QR.
+    public function abrir(Request $request, string $id)
+    {
+        $conductor = $request->user()->conductor ?? abort(403);
+
+        Orden::marcarVencidas();
+
+        $orden = Orden::with([
+            'solicitud:id,es_foranea',
+            'gasolinera',
+            'detalles.vehiculo',
+            'detalles.evidencias',
+        ])->findOrFail($id);
+
+        abort_unless($orden->conductor_id === $conductor->id, 403);
+        abort_unless($orden->estado === 'pendiente', 422, 'La orden no está pendiente o ya venció.');
+        abort_unless($orden->sinQr(), 422, 'Esta gasolinera requiere escanear el código QR.');
+
+        $ahora = now();
+        $actualizada = Orden::where('id', $orden->id)
+            ->where('estado', 'pendiente')
+            ->update([
+                'estado'         => 'abierta',
+                'fecha_apertura' => $ahora,
+                'vence_apertura' => $ahora->copy()->addMinutes(15),
+            ]);
+
+        abort_unless($actualizada, 422, 'La orden no está pendiente o ya venció.');
+
+        return $orden->fresh([
+            'detalles.vehiculo',
+            'gasolinera',
+            'detalles.evidencias',
+        ]);
     }
 
     // Sube una de las 4 evidencias de una línea. Al completar todas las líneas, la orden se cierra.
@@ -326,6 +360,7 @@ class OrdenController extends Controller
                 'numero_orden'     => $orden->numero_orden,
                 'estado'           => $orden->estado,
                 'gasolinera'       => $orden->gasolinera?->nombre,
+                'sin_qr'           => $orden->sinQr(),
                 'vence_asignacion' => $orden->vence_asignacion,
             ];
         }
