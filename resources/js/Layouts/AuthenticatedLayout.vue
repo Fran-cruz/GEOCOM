@@ -10,7 +10,7 @@ const canOperate = computed(() => Boolean(page.props.auth?.can_operate));
 const flash = computed(() => page.props.flash || {});
 const currentPath = computed(() => page.url.split('?')[0] || '/');
 
-const navigation = [
+const navigation = computed(() => [
     { label: 'Dashboard', href: '/dashboard', short: 'D' },
     { label: 'Solicitudes', href: '/solicitudes', short: 'S' },
     { label: 'Órdenes', href: '/ordenes', short: 'O' },
@@ -18,7 +18,10 @@ const navigation = [
     { label: 'Vehículos', href: '/vehiculos', short: 'V' },
     { label: 'Gasolineras', href: '/gasolineras', short: 'G' },
     { label: 'Reportes', href: '/reportes', short: 'R' },
-];
+    { label: 'Cierre Contable', href: '/cierre-contable', short: 'CC', roles: ['admin', 'contabilidad'] },
+    { label: 'Auditoría', href: '/auditoria', short: 'A', roles: ['admin', 'supervisor'] },
+    { label: 'Tarifas', href: '/combustibles', short: 'T' },
+].filter((item) => !item.roles || item.roles.includes(user.value?.rol)));
 
 const roleLabel = computed(() => {
     const roles = {
