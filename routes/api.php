@@ -24,6 +24,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('yo', [AuthController::class, 'yo']);
+    Route::put('perfil', [AuthController::class, 'actualizarPerfil']);
+    Route::put('perfil/contrasena', [AuthController::class, 'cambiarMiContrasena'])->middleware('throttle:6,1');
     Route::post('verificar-contrasena', [AuthController::class, 'verificarContrasena']);
 
     // --- Solo conductor ---
