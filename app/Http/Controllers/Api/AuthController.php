@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Models\{Rol, User};
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -96,14 +99,163 @@ class AuthController extends Controller
     // Para que la app sepa quién es el usuario y qué rol tiene al reabrirse
     public function yo(Request $request)
     {
+        return $this->datosUsuario($request->user());
+    }
+
+    public function actualizarPerfil(Request $request)
+    {
         $usuario = $request->user();
+
+        $datos = $request->validate([
+            'nombre'            => 'sometimes|string|min:2|max:100',
+            'correo'            => ['sometimes', 'email', 'max:254', Rule::unique('users', 'email')->ignore($usuario->id)],
+            'telefono'          => 'sometimes|string|max:20',
+            'contrasena_actual' => 'sometimes|nullable|string',
+        ]);
+
+        if (array_key_exists('correo', $datos)
+            && strcasecmp($datos['correo'], $usuario->email) !== 0
+            && ! Hash::check($datos['contrasena_actual'] ?? '', $usuario->password)) {
+            throw ValidationException::withMessages([
+                'contrasena_actual' => ['La contraseña actual es incorrecta.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($usuario, $datos) {
+            $usuario->update([
+                'name'  => $datos['nombre'] ?? $usuario->name,
+                'email' => $datos['correo'] ?? $usuario->email,
+            ]);
+
+            if ($usuario->conductor && array_key_exists('telefono', $datos)) {
+                $usuario->conductor->update(['telefono' => $datos['telefono']]);
+            }
+        });
+
+        return response()->json($this->datosUsuario($usuario->fresh()));
+    }
+
+    public function cambiarMiContrasena(Request $request)
+    {
+        $datos = $request->validate([
+            'contrasena_actual' => 'required|string',
+            'contrasena'        => 'required|string|min:8|max:128|different:contrasena_actual',
+        ]);
+
+        $usuario = $request->user();
+
+        if (! Hash::check($datos['contrasena_actual'], $usuario->password)) {
+            throw ValidationException::withMessages([
+                'contrasena_actual' => ['La contraseña actual es incorrecta.'],
+            ]);
+        }
+
+        $usuario->password = $datos['contrasena'];
+        $usuario->save();
+
+        $tokenActual = $usuario->currentAccessToken();
+        $usuario->tokens()->where('id', '!=', $tokenActual->id)->delete();
+
+        return response()->json(['mensaje' => 'Contraseña actualizada.']);
+    }
+
+    private function datosUsuario(User $usuario): array
+    {
         $rol = $usuario->roles()->wherePivot('activo', true)->first();
 
         return [
+            'id'       => $usuario->id,
+            'nombre'   => $usuario->name,
+            'correo'   => $usuario->email,
+            'rol'      => $rol?->nombre,
+            'telefono' => $usuario->conductor?->telefono,
+            'cargo'    => $usuario->conductor?->cargo,
+        ];
+    }
+
+    // Crea un usuario administrador o de contabilidad.
+    public function crearUsuario(Request $request)
+    {
+        $datos = $request->validate([
+            'nombre'     => 'required|string|max:255',
+            'correo'     => 'required|email|unique:users,email',
+            'contrasena' => 'required|string|min:8',
+            'rol'        => 'required|in:admin,contabilidad',
+        ]);
+
+        $usuario = DB::transaction(function () use ($datos) {
+            $usuario = User::create([
+                'name'     => $datos['nombre'],
+                'email'    => $datos['correo'],
+                'password' => $datos['contrasena'],
+            ]);
+
+            $usuario->roles()->attach(Rol::where('nombre', $datos['rol'])->value('id'));
+
+            return $usuario;
+        });
+
+        return response()->json([
             'id'     => $usuario->id,
             'nombre' => $usuario->name,
             'correo' => $usuario->email,
-            'rol'    => $rol?->nombre,
-        ];
+            'rol'    => $datos['rol'],
+        ], 201);
+    }
+
+    // Lista usuarios con su rol y el estado de la asignación del rol.
+    public function listarUsuarios(Request $request)
+    {
+        $datos = $request->validate([
+            'rol' => 'sometimes|in:admin,contabilidad,conductor',
+        ]);
+
+        return User::with('roles')
+            ->when($datos['rol'] ?? null, fn ($consulta, $rol) => $consulta->whereHas(
+                'roles',
+                fn ($roles) => $roles->where('nombre', $rol)
+            ))
+            ->orderBy('name')
+            ->paginate(15)
+            ->through(function (User $usuario) {
+                $rol = $usuario->roles->first();
+
+                return [
+                    'id'     => $usuario->id,
+                    'nombre' => $usuario->name,
+                    'correo' => $usuario->email,
+                    'rol'    => $rol?->nombre,
+                    'activo' => (bool) $rol?->pivot->activo,
+                ];
+            });
+    }
+
+    // Cambia la contraseña de un usuario, excepto la de otro administrador.
+    public function cambiarContrasena(Request $request, string $id)
+    {
+        $datos = $request->validate([
+            'contrasena' => 'required|string|min:8',
+        ]);
+
+        $usuario = User::findOrFail($id);
+        $usuarioActual = $request->user();
+
+        if ($usuario->roles()->where('nombre', 'admin')->exists()
+            && $usuario->id !== $usuarioActual->id) {
+            return response()->json([
+                'mensaje' => 'No puedes cambiar la contraseña de otro administrador.',
+            ], 403);
+        }
+
+        $usuario->update(['password' => $datos['contrasena']]);
+
+        if ($usuario->id === $usuarioActual->id) {
+            $tokenActual = $usuarioActual->currentAccessToken();
+            $usuario->tokens()->where('id', '!=', $tokenActual->id)->delete();
+        } else {
+            $usuario->tokens()->delete();
+        }
+
+        return response()->json(['mensaje' => 'Contraseña actualizada.']);
     }
 }

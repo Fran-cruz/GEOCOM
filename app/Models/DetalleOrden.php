@@ -14,12 +14,12 @@ class DetalleOrden extends Model
         'galones_estimados', 'km_estimados',
     ];
     protected $casts = [
-        'monto' => 'decimal:2',
-        'fecha_evidencia' => 'datetime',
-        'precio_galon' => 'decimal:2',
+        'monto'                => 'decimal:2',
+        'fecha_evidencia'      => 'datetime',
+        'precio_galon'         => 'decimal:2',
         'precio_vigente_desde' => 'date:Y-m-d',
-        'galones_estimados' => 'decimal:2',
-        'km_estimados' => 'decimal:2',
+        'galones_estimados'    => 'decimal:2',
+        'km_estimados'         => 'decimal:2',
     ];
 
     // Campos legacy (una sola foto por línea); ya no se usan, se ocultan al cliente

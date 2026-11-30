@@ -24,6 +24,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('logout', [AuthController::class, 'logout']);
     Route::get('yo', [AuthController::class, 'yo']);
+    Route::put('perfil', [AuthController::class, 'actualizarPerfil']);
+    Route::put('perfil/contrasena', [AuthController::class, 'cambiarMiContrasena'])->middleware('throttle:6,1');
     Route::post('verificar-contrasena', [AuthController::class, 'verificarContrasena']);
 
     // --- Solo conductor ---
@@ -31,11 +33,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('solicitudes', [SolicitudController::class, 'store']);
         Route::put('solicitudes/{id}', [SolicitudController::class, 'update']);
         Route::post('ordenes/escanear', [OrdenController::class, 'escanear']);
+        Route::post('ordenes/{id}/abrir', [OrdenController::class, 'abrir']);
         Route::post('detalle-ordenes/{id}/evidencia', [OrdenController::class, 'subirEvidencia']);
     });
 
     // --- Todos los roles (el controlador filtra según quién consulta) ---
     Route::get('vehiculos', [VehiculoController::class, 'index']);
+    Route::get('vehiculos/{id}/foto', [VehiculoController::class, 'verFoto'])->name('vehiculos.foto');
     Route::get('combustibles', [CombustibleController::class, 'index']);
     Route::get('combustibles/historial', [CombustibleController::class, 'historial']);
     Route::get('solicitudes', [SolicitudController::class, 'index']);
@@ -53,14 +57,20 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('reportes/por-conductor', [ReporteController::class, 'porConductor']);
         Route::get('reportes/por-gasolinera', [ReporteController::class, 'porGasolinera']);
         Route::get('reportes/resumen', [ReporteController::class, 'resumen']);
+        Route::get('reportes/exportar', [ReporteController::class, 'exportar']);
         Route::get('reportes/conductor/{id}', [ReporteController::class, 'detalleConductor']);
         Route::get('reportes/gasolinera/{id}', [ReporteController::class, 'detalleGasolinera']);
     });
 
     // --- Solo administrador: crear, editar, desactivar y asignar montos ---
     Route::middleware('can:admin')->group(function () {
+        Route::post('usuarios', [AuthController::class, 'crearUsuario']);
+        Route::get('usuarios', [AuthController::class, 'listarUsuarios']);
+        Route::put('usuarios/{id}/contrasena', [AuthController::class, 'cambiarContrasena']);
         Route::apiResource('conductores', ConductorController::class)->only(['store', 'update', 'destroy']);
         Route::apiResource('vehiculos', VehiculoController::class)->only(['store', 'update', 'destroy']);
+        Route::post('vehiculos/{id}/foto', [VehiculoController::class, 'subirFoto']);
+        Route::delete('vehiculos/{id}/foto', [VehiculoController::class, 'quitarFoto']);
         Route::apiResource('gasolineras', GasolineraController::class)->only(['store', 'update', 'destroy']);
         Route::post('ordenes', [OrdenController::class, 'store']); // asignar montos y generar la orden
         Route::post('ordenes/estimar', [OrdenController::class, 'estimar']);

@@ -30,6 +30,11 @@ class Orden extends Model
     public function asignador()  { return $this->belongsTo(User::class, 'asignado_por'); }
     public function detalles()   { return $this->hasMany(DetalleOrden::class, 'orden_id'); }
 
+    public function sinQr(): bool
+    {
+        return (bool) $this->solicitud?->es_foranea || ! $this->gasolinera?->requiere_qr;
+    }
+
     // Destinatarios de todo aviso: el conductor de la orden + los usuarios activos de contabilidad
     public function destinatarios()
     {

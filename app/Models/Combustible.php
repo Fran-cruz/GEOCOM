@@ -34,6 +34,8 @@ class Combustible extends Model
             ->first();
     }
 
+    // Precio que regía en una fecha: la última semana publicada en o antes de ese día.
+    // Si la fecha es anterior al primer registro, usa la semana más antigua disponible.
     public static function precioEn(string $combustible, string $ciudad, $fecha): ?self
     {
         $dia = \Illuminate\Support\Carbon::parse($fecha)->toDateString();

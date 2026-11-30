@@ -66,9 +66,16 @@ class ConductorController extends Controller
             'telefono' => 'sometimes|string|max:20',
             'cargo'    => 'sometimes|string|max:100',
             'activo'   => 'sometimes|boolean',
+            'contrasena' => 'sometimes|nullable|string|min:8|max:128',
         ]);
 
         DB::transaction(function () use ($conductor, $datos) {
+            if (filled($datos['contrasena'] ?? null)) {
+                $conductor->usuario->password = $datos['contrasena'];
+                $conductor->usuario->save();
+                $conductor->usuario->tokens()->delete();
+            }
+
             // array_filter descarta los null, así solo se actualiza lo que se envió
             $conductor->usuario->update(array_filter([
                 'name'  => $datos['nombre'] ?? null,
