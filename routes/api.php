@@ -61,6 +61,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // --- Solo administrador: crear, editar, desactivar y asignar montos ---
     Route::middleware('can:admin')->group(function () {
+        Route::post('usuarios', [AuthController::class, 'crearUsuario']);
+        Route::get('usuarios', [AuthController::class, 'listarUsuarios']);
+        Route::put('usuarios/{id}/contrasena', [AuthController::class, 'cambiarContrasena']);
         Route::apiResource('conductores', ConductorController::class)->only(['store', 'update', 'destroy']);
         Route::apiResource('vehiculos', VehiculoController::class)->only(['store', 'update', 'destroy']);
         Route::post('vehiculos/{id}/foto', [VehiculoController::class, 'subirFoto']);
