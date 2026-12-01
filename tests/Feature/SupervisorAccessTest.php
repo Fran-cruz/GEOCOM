@@ -119,8 +119,12 @@ class SupervisorAccessTest extends TestCase
     private function userWithRole(string $role): User
     {
         $user = User::factory()->create();
+        $roleModel = Rol::firstOrCreate(
+            ['nombre' => $role],
+            ['etiqueta' => ucfirst($role)]
+        );
         $user->roles()->attach(
-            Rol::where('nombre', $role)->value('id'),
+            $roleModel->id,
             ['activo' => true]
         );
 

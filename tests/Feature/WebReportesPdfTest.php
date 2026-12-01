@@ -75,8 +75,8 @@ class WebReportesPdfTest extends TestCase
             ->component('Dashboard/Index', false)
             ->where('ordenesPorEstado', $conteosEsperados)
             ->where('ordenesEjecutadas', $ordenesEjecutadasEsperadas)
-            ->where('gastoEjecutado', $gastoEjecutadoEsperado)
-            ->where('gastoCompletado', $gastoEjecutadoEsperado)
+            ->where('gastoEjecutado', fn ($valor) => is_numeric($valor) && (float) $valor === $gastoEjecutadoEsperado)
+            ->where('gastoCompletado', fn ($valor) => is_numeric($valor) && (float) $valor === $gastoEjecutadoEsperado)
             ->has('preciosVigentes', 1)
             ->has('historialPrecios.san_pedro_sula.semanas', 1)
             ->has('historialPrecios.tegucigalpa.semanas', 0));

@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\{DetalleOrden, Evidencia, Gasolinera, Orden, Solicitud};
-use App\Models\{Combustible, Vehiculo};
+use App\Models\{Auditoria, Combustible, Vehiculo};
 use App\Notifications\{OrdenAsignada, OrdenCompletada};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use App\Support\EstimadorCombustible;
+use Illuminate\Validation\ValidationException;
 
 class OrdenController extends Controller
 {
@@ -55,11 +57,39 @@ class OrdenController extends Controller
             'detalles.*.monto'           => 'required|numeric|min:0.01|max:99999999.99',
         ]);
 
-        $solicitud = Solicitud::findOrFail($datos['solicitud_id']);
-        abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
+        $destinos = array_column($datos['detalles'], 'tipo_destino');
+        if (count($destinos) !== count(array_unique($destinos))) {
+            throw ValidationException::withMessages([
+                'detalles' => 'Solo se permite un detalle por cada tipo de destino.',
+            ]);
+        }
 
-        // Transacción: orden + líneas + cambio de estado de la solicitud, o nada
-        $orden = DB::transaction(function () use ($datos, $solicitud, $request) {
+        $orden = DB::transaction(function () use ($datos, $request, $destinos) {
+            $solicitud = Solicitud::whereKey($datos['solicitud_id'])->lockForUpdate()->firstOrFail();
+            abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
+            abort_if(
+                Orden::where('solicitud_id', $solicitud->id)->exists(),
+                422,
+                'La solicitud ya tiene una orden asignada.'
+            );
+
+            $tiposSolicitados = $solicitud->tiposDestino();
+            sort($tiposSolicitados);
+            $tiposAsignados = $destinos;
+            sort($tiposAsignados);
+            abort_unless(
+                $tiposAsignados === $tiposSolicitados,
+                422,
+                'Los destinos de la orden deben coincidir con la solicitud.'
+            );
+
+            $detalleVehiculo = collect($datos['detalles'])->firstWhere('tipo_destino', 'vehiculo');
+            abort_unless(
+                ! $detalleVehiculo || (int) $detalleVehiculo['vehiculo_id'] === (int) $solicitud->vehiculo_id,
+                422,
+                'El vehículo de la orden debe coincidir con el vehículo solicitado.'
+            );
+
             $ahora = now();
 
             $gasolinera = $solicitud->es_foranea
@@ -92,12 +122,10 @@ class OrdenController extends Controller
             foreach ($datos['detalles'] as $linea) {
                 $vehiculo = ($linea['vehiculo_id'] ?? null) ? Vehiculo::find($linea['vehiculo_id']) : null;
 
-                // Vehículo: el combustible que tiene registrado (diésel por defecto). MGP: gasolina.
                 $tipo = $linea['tipo_destino'] === 'vehiculo'
                     ? ($vehiculo?->tipo_combustible ?: 'diesel')
                     : 'gasolina';
 
-                // Foto del precio de esta semana; si aún no hay precios, la orden se crea igual
                 $estimacion = EstimadorCombustible::calcular(
                     (float) $linea['monto'],
                     EstimadorCombustible::clavePrecio($tipo),
@@ -108,8 +136,7 @@ class OrdenController extends Controller
                     'tipo_destino'     => $linea['tipo_destino'],
                     'vehiculo_id'      => $linea['vehiculo_id'] ?? null,
                     'descripcion_mgp'  => $linea['descripcion_mgp'] ?? null,
-                    // Regla del negocio: vehículos con diésel, MGP con gasolina
-                    'tipo_combustible' => $linea['tipo_destino'] === 'vehiculo' ? 'diesel' : 'gasolina',
+                    'tipo_combustible' => $tipo,
                     'monto'            => $linea['monto'],
                 ] + array_intersect_key($estimacion, array_flip([
                     'combustible_precio', 'ciudad_precio', 'precio_galon',
@@ -118,6 +145,20 @@ class OrdenController extends Controller
             }
 
             $solicitud->update(['estado' => 'aprobada']);
+            Auditoria::registrar(
+                $request,
+                'orden.emitir',
+                'orden',
+                (int) $orden->id,
+                null,
+                [
+                    'numero_orden' => $orden->numero_orden,
+                    'solicitud_id' => $solicitud->id,
+                    'estado' => $orden->estado,
+                    'horas_vigencia' => $orden->horas_vigencia,
+                    'detalles' => $orden->detalles()->get(['tipo_destino', 'vehiculo_id', 'monto'])->toArray(),
+                ]
+            );
 
             return $orden;
         });
@@ -135,8 +176,9 @@ class OrdenController extends Controller
     {
         $datos = $request->validate([
             'monto' => 'required|numeric|min:0.01',
-            'vehiculo_id' => 'required|exists:vehiculos,id',
-            'ciudad' => 'required|in:tegucigalpa,san_pedro_sula',
+            'vehiculo_id' => 'nullable|required_without:tipo_combustible|exists:vehiculos,id',
+            'tipo_combustible' => 'nullable|in:diesel,gasolina',
+            'ciudad' => 'nullable|in:tegucigalpa,san_pedro_sula',
             'combustible' => 'nullable|in:regular,super,diesel',
         ]);
 
@@ -144,20 +186,25 @@ class OrdenController extends Controller
         $tipo = $vehiculo?->tipo_combustible ?: ($datos['tipo_combustible'] ?? 'gasolina');
         $clave = EstimadorCombustible::clavePrecio($tipo, $datos['combustible'] ?? null);
 
-        $estimacion = EstimadorCombustible::calcular((float) $datos['monto'], $clave, $vehiculo, $datos['ciudad'] ?? null);
+        $estimacion = EstimadorCombustible::calcular(
+            (float) $datos['monto'],
+            $clave,
+            $vehiculo,
+            $datos['ciudad'] ?? null
+        );
 
         abort_unless($estimacion, 422, 'No hay un precio vigente para ese combustible y ciudad.');
 
         return response()->json([
             'monto_autorizado' => round((float) $datos['monto'], 2),
-            'combustible' => $combustible,
-            'ciudad' => $datos['ciudad'],
-            'precio_por_galon' => (float) $precio->precio,
-            'vigente_desde' => $precio->vigente_desde?->toDateString(),
-            'galones_aproximados' => round($galones, 2),
-            'litros_aproximados' => round($litros, 2),
-            'rendimiento_km_litro' => (float) $vehiculo->rendimiento_km_litro,
-            'kilometros_aproximados' => round($kilometros, 2),
+            'combustible' => $estimacion['combustible_precio'],
+            'ciudad' => $estimacion['ciudad_precio'],
+            'precio_por_galon' => $estimacion['precio_galon'],
+            'vigente_desde' => $estimacion['precio_vigente_desde'],
+            'galones_aproximados' => $estimacion['galones_estimados'],
+            'litros_aproximados' => $estimacion['litros_estimados'],
+            'rendimiento_km_litro' => $estimacion['rendimiento_km_litro'],
+            'kilometros_aproximados' => $estimacion['km_estimados'],
         ]);
     }
 
@@ -165,33 +212,52 @@ class OrdenController extends Controller
     {
         $datos = $request->validate([
             'horas_vigencia' => 'required|integer|between:1,3',
+            'password' => 'required|string',
         ]);
 
-        $orden = Orden::with(['detalles', 'gasolinera', 'conductor.usuario'])->findOrFail($id);
+        if (! Hash::check($datos['password'], $request->user()->password)) {
+            throw ValidationException::withMessages([
+                'password' => 'La contraseña del administrador es incorrecta.',
+            ]);
+        }
 
-        abort_unless($orden->estado === 'vencida', 422, 'Solo se pueden rehabilitar órdenes vencidas.');
+        $orden = DB::transaction(function () use ($datos, $id, $request) {
+            $orden = Orden::whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($orden->estado === 'vencida', 422, 'Solo se pueden rehabilitar órdenes vencidas.');
 
-        $ahora = now();
+            $anteriores = $orden->only(['estado', 'horas_vigencia', 'vence_asignacion']);
+            $ahora = now();
+            $orden->update([
+                'estado'           => 'abierta_tarde',
+                'horas_vigencia'   => $datos['horas_vigencia'],
+                'justificacion'    => null,
+                'asignado_por'     => $request->user()->id,
+                'fecha_asignacion' => $ahora,
+                'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
+                'fecha_apertura'   => $ahora,
+                'vence_apertura'   => $ahora->copy()->addMinutes(15),
+                'fecha_completada' => null,
+            ]);
 
-        $orden->update([
-            'estado'           => 'abierta_tarde',
-            'horas_vigencia'   => $datos['horas_vigencia'],
-            'justificacion'    => null,
-            'asignado_por'     => $request->user()->id,
-            'fecha_asignacion' => $ahora,
-            'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
-            'fecha_apertura'   => $ahora,
-            'vence_apertura'   => $ahora->copy()->addMinutes(15),
-            'fecha_completada' => null,
-        ]);
+            Auditoria::registrar(
+                $request,
+                'orden.rehabilitar',
+                'orden',
+                (int) $orden->id,
+                $anteriores,
+                $orden->fresh()->only(['estado', 'horas_vigencia', 'vence_asignacion'])
+            );
+
+            return $orden->fresh([
+                'detalles.vehiculo',
+                'gasolinera',
+                'conductor.usuario',
+            ]);
+        });
 
         $orden->avisar(new OrdenAsignada($orden));
 
-        return response()->json($orden->fresh([
-            'detalles.vehiculo',
-            'gasolinera',
-            'conductor.usuario',
-        ]));
+        return response()->json($orden);
     }
 
     public function show(Request $request, string $id)

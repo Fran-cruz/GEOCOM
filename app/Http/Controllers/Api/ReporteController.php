@@ -18,6 +18,8 @@ class ReporteController extends Controller
     // Filtros: ?desde=&hasta=&conductor_id=&gasolinera_id=
     public function porConductor(Request $request)
     {
+        $this->validarFiltros($request);
+
         return $this->base($request)
             ->join('conductores', 'conductores.id', '=', 'ordenes.conductor_id')
             ->join('users', 'users.id', '=', 'conductores.usuario_id')
@@ -32,6 +34,8 @@ class ReporteController extends Controller
     // Filtros: ?desde=&hasta=&conductor_id=&gasolinera_id=
     public function porGasolinera(Request $request)
     {
+        $this->validarFiltros($request);
+
         return $this->base($request)
             ->join('gasolineras', 'gasolineras.id', '=', 'ordenes.gasolinera_id')
             ->groupBy('gasolineras.id', 'gasolineras.nombre')
@@ -44,6 +48,8 @@ class ReporteController extends Controller
     // Resumen general del periodo: indicadores, serie por mes y rankings.
     public function resumen(Request $request)
     {
+        $this->validarFiltros($request);
+
         return $this->armarResumen($request);
     }
 
@@ -90,6 +96,7 @@ class ReporteController extends Controller
     // Reporte completo de un conductor.
     public function detalleConductor(Request $request, $id)
     {
+        $this->validarFiltros($request);
         $conductor = Conductor::with('usuario')->findOrFail($id);
         $lineas = $this->lineas($request, conductorId: (int) $conductor->id);
 
@@ -119,6 +126,7 @@ class ReporteController extends Controller
     // Reporte completo de una gasolinera.
     public function detalleGasolinera(Request $request, $id)
     {
+        $this->validarFiltros($request);
         $gasolinera = Gasolinera::findOrFail($id);
         $lineas = $this->lineas($request, gasolineraId: (int) $gasolinera->id);
 
@@ -142,6 +150,16 @@ class ReporteController extends Controller
             ),
             'ordenes' => $this->listaOrdenes($lineas),
         ];
+    }
+
+    private function validarFiltros(Request $request): void
+    {
+        $request->validate([
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
+            'conductor_id' => ['nullable', 'integer', 'min:1'],
+            'gasolinera_id' => ['nullable', 'integer', 'min:1'],
+        ]);
     }
 
     // Datos del resumen general. Con $conOrdenes agrega una fila por línea (para el Excel).

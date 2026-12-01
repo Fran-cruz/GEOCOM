@@ -10,4 +10,6 @@ return [
 
     // Combustibles que se muestran en la app (tabla de precios e historial).
     'visibles' => ['regular', 'super', 'diesel'],
+
+    'scraper_python' => env('SCRAPER_PYTHON'),
 ];

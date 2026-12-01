@@ -53,6 +53,11 @@ class WebRoleAccessTest extends TestCase
             $this->get($uri)->assertOk();
         }
 
+        Rol::firstOrCreate(
+            ['nombre' => 'conductor'],
+            ['etiqueta' => 'Conductor']
+        );
+
         $this->post('/conductores', [
             'nombre' => 'Conductor de prueba',
             'correo' => 'conductor-web@example.test',
