@@ -30,6 +30,7 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
     Route::get('/evidencias/{id}', [OrdenWebController::class, 'verEvidencia'])->name('web.evidencias.ver');
     Route::get('/conductores', [ConductorWebController::class, 'index'])->name('web.conductores.index');
     Route::get('/vehiculos', [VehiculoWebController::class, 'index'])->name('web.vehiculos.index');
+    Route::get('/vehiculos/{id}/foto', [VehiculoWebController::class, 'verFoto'])->name('web.vehiculos.ver-foto');
     Route::get('/gasolineras', [GasolineraWebController::class, 'index'])->name('web.gasolineras.index');
     Route::get('/reportes', [ReporteWebController::class, 'index'])->name('web.reportes.index');
     Route::get('/reportes/exportar-pdf', [ReporteWebController::class, 'exportarPdf'])

@@ -10,11 +10,11 @@ const form = useForm({
 });
 
 const alertMessage = computed(
-    () => form.errors.email || form.errors.api || page.props.flash?.error
+    () => form.errors.email || form.errors.password || form.errors.api || page.props.flash?.error
         || page.props.flash?.success || page.props.flash?.status || '',
 );
 const alertSuccess = computed(() => Boolean(
-    page.props.flash?.success && !form.errors.email && !form.errors.api,
+    page.props.flash?.success && !form.errors.email && !form.errors.password && !form.errors.api,
 ));
 
 function submit() {
@@ -300,8 +300,8 @@ function submit() {
 
 .login-shell {
     display: grid;
-    width: min(1240px, 100%);
-    min-height: 760px;
+    width: min(1440px, 100%);
+    min-height: 820px;
     grid-template-columns: 0.94fr 1.06fr;
     overflow: hidden;
     border: 1px solid var(--borde);
@@ -313,7 +313,7 @@ function submit() {
 .brand-panel {
     position: relative;
     display: flex;
-    min-height: 760px;
+    min-height: 820px;
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
@@ -376,7 +376,7 @@ function submit() {
 }
 
 .brand-panel__message {
-    max-width: 390px;
+    max-width: 440px;
     margin-top: auto;
     margin-bottom: auto;
     padding: 78px 0 72px;
@@ -407,7 +407,7 @@ function submit() {
 }
 
 .brand-panel__message p {
-    max-width: 350px;
+    max-width: 390px;
     margin: 0;
     color: rgba(255, 255, 255, 0.7);
     font-size: 16px;
@@ -459,20 +459,25 @@ function submit() {
 
 .form-panel__inner {
     width: 100%;
-    max-width: 440px;
+    max-width: 500px;
     margin: auto;
 }
 
 .login-brand {
     display: flex;
     justify-content: center;
-    margin-bottom: 28px;
+    margin-bottom: 32px;
+    padding: 14px;
+    border: 1px solid var(--borde);
+    border-radius: 18px;
+    background: var(--fondo);
+    box-shadow: 0 8px 22px rgba(52, 32, 82, 0.08);
 }
 
 .login-brand__logo {
     display: block;
-    width: 160px;
-    height: 112px;
+    width: 190px;
+    height: 128px;
     object-fit: contain;
 }
 
@@ -484,13 +489,13 @@ function submit() {
     padding: 8px 11px;
     background: var(--marca_claro);
     color: var(--marca);
-    font-size: 9px;
+    font-size: 11px;
 }
 
 .form-heading h2 {
     margin: 19px 0 8px;
     color: var(--texto_principal);
-    font-size: 36px;
+    font-size: 40px;
     font-weight: 700;
     letter-spacing: -0.04em;
     line-height: 1.2;
@@ -499,7 +504,7 @@ function submit() {
 .form-heading p {
     margin: 0;
     color: var(--texto_secundario);
-    font-size: 15px;
+    font-size: 17px;
     line-height: 1.65;
 }
 
@@ -508,7 +513,7 @@ function submit() {
     align-items: flex-start;
     gap: 10px;
     margin: -12px 0 22px;
-    padding: 12px 13px;
+    padding: 15px 16px;
     border: 1px solid rgba(104, 74, 0, 0.12);
     border-radius: 10px;
     background: var(--advertencia_fondo);
@@ -526,23 +531,23 @@ function submit() {
 }
 
 .session-alert svg {
-    width: 17px;
-    height: 17px;
-    flex: 0 0 17px;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
     margin-top: 1px;
 }
 
 .session-alert p {
     margin: 0;
     color: var(--advertencia_texto_secundario);
-    font-size: 14px;
+    font-size: 16px;
     line-height: 1.55;
 }
 
 .login-form {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 28px;
 }
 
 .field-group {
@@ -553,16 +558,16 @@ function submit() {
 
 .field-group > label {
     color: var(--texto_principal);
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 650;
 }
 
 .input-wrap {
     display: flex;
-    min-height: 58px;
+    min-height: 64px;
     align-items: center;
     gap: 11px;
-    padding: 0 14px;
+    padding: 0 17px;
     border: 1px solid var(--borde);
     border-radius: 10px;
     background: var(--blanco);
@@ -600,7 +605,7 @@ function submit() {
     background: transparent;
     color: var(--texto_principal);
     font: inherit;
-    font-size: 15px;
+    font-size: 17px;
 }
 
 .input-wrap input::placeholder {
@@ -621,7 +626,7 @@ function submit() {
     border-radius: 7px;
     background: var(--vencida_fondo);
     color: var(--vencida_texto);
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.5;
 }
 
@@ -632,7 +637,7 @@ function submit() {
     gap: 9px;
     color: var(--texto_secundario);
     cursor: pointer;
-    font-size: 13px;
+    font-size: 15px;
     user-select: none;
 }
 
@@ -681,7 +686,7 @@ function submit() {
 
 .submit-button {
     display: flex;
-    min-height: 58px;
+    min-height: 64px;
     align-items: center;
     justify-content: center;
     gap: 10px;
@@ -693,7 +698,7 @@ function submit() {
     color: var(--blanco);
     cursor: pointer;
     font: inherit;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 650;
     transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
@@ -729,7 +734,7 @@ function submit() {
 .form-footnote {
     margin: 28px 0 0;
     color: var(--texto_secundario);
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.7;
     text-align: center;
 }
@@ -747,7 +752,7 @@ function submit() {
     gap: 9px;
     padding-top: 34px;
     color: var(--texto_secundario);
-    font-size: 11px;
+    font-size: 12px;
 }
 
 .form-panel__footer-dot {
@@ -809,7 +814,7 @@ function submit() {
 
     .form-panel__footer {
         flex-wrap: wrap;
-        font-size: 8px;
+        font-size: 10px;
     }
 }
 

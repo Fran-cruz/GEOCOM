@@ -40,6 +40,7 @@ const filterValues = () => ({
     estado: props.filtros.estado || '',
     conductor_id: props.filtros.conductor_id || '',
     gasolinera_id: props.filtros.gasolinera_id || '',
+    buscar: props.filtros.buscar || '',
     desde: props.filtros.desde || '',
     hasta: props.filtros.hasta || '',
     vehiculo_id: new URLSearchParams(page.url.split('?')[1] || '').get('vehiculo_id') || '',
@@ -69,6 +70,7 @@ const applyFilters = () => {
         desde: filters.desde || undefined,
         hasta: filters.hasta || undefined,
         vehiculo_id: filters.vehiculo_id || undefined,
+        buscar: filters.buscar || undefined,
     }, {
         preserveState: true,
         preserveScroll: true,
@@ -99,13 +101,12 @@ const ordenDestino = (orden) => (orden.detalles || [])
     .join(' · ') || '—';
 const montoAutorizado = (orden) => (orden.detalles || [])
     .reduce((total, detalle) => total + Number(detalle.monto || 0), 0);
-const ordenesVisibles = computed(() => {
-    if (!filters.vehiculo_id) return props.ordenes.data || [];
-
-    return (props.ordenes.data || []).filter((orden) => (
-        (orden.detalles || []).some((detalle) => String(detalle.vehiculo_id || '') === String(filters.vehiculo_id))
-    ));
-});
+const ordenesVisibles = computed(() => props.ordenes.data || []);
+let searchTimer;
+const scheduleSearch = () => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(applyFilters, 300);
+};
 
 const formVisible = ref(false);
 const requestedSolicitudId = new URLSearchParams(page.url.split('?')[1] || '').get('solicitud_id') || '';
@@ -127,48 +128,93 @@ const clearEstimates = () => {
     estimateVersions.clear();
     estimates.splice(0, estimates.length);
 };
-onBeforeUnmount(clearEstimates);
+onBeforeUnmount(() => {
+    clearEstimates();
+    window.clearTimeout(searchTimer);
+});
 
 const solicitudSeleccionada = computed(() => props.solicitudesPendientes
     .find((solicitud) => String(solicitud.id) === String(form.solicitud_id)));
 const selectedVehicle = (detail) => props.vehiculos.find(
     (vehicle) => String(vehicle.id) === String(detail.vehiculo_id),
 );
-const readinessErrors = computed(() => {
-    const errors = [];
+const isActive = (value) => value === true || value === 1 || value === '1';
+const currentFuelFor = (detail) => {
+    if (detail.tipo_destino === 'mgp') return 'regular';
+    return selectedVehicle(detail)?.tipo_combustible === 'diesel' ? 'diesel' : 'regular';
+};
+const hasCurrentPrice = (detail) => props.preciosVigentes.some((price) => (
+    price.ciudad === form.ciudad
+    && price.combustible === currentFuelFor(detail)
+    && Number(price.precio) > 0
+    && (!price.estado || price.estado === 'vigente')
+));
+const readinessChecks = computed(() => {
+    const checks = [];
+    checks.push({
+        label: 'Al menos una línea de combustible',
+        valid: form.detalles.length > 0,
+        error: 'La solicitud no tiene destinos para crear una orden.',
+    });
+    checks.push({
+        label: 'Solicitud pendiente seleccionada',
+        valid: Boolean(solicitudSeleccionada.value),
+        error: 'Selecciona una solicitud pendiente.',
+    });
     const assignedDriver = solicitudSeleccionada.value?.conductor;
-    if (!assignedDriver || assignedDriver.activo !== true) {
-        errors.push(assignedDriver
-            ? (assignedDriver.activo === false
-                ? 'El conductor de la solicitud está inactivo.'
-                : 'No se pudo confirmar que el conductor esté activo.')
-            : 'No se pudo verificar el estado del conductor de la solicitud.');
-    }
-
-    form.detalles.forEach((detail, index) => {
-        if (detail.tipo_destino !== 'vehiculo') return;
-        const vehicle = selectedVehicle(detail);
-        if (!vehicle) {
-            errors.push(`Selecciona un vehículo activo para la línea ${index + 1}.`);
-        } else if (vehicle.activo === false) {
-            errors.push(`El vehículo ${vehicle.placa} está inactivo.`);
-        } else if (!Number(vehicle.rendimiento_km_litro)) {
-            errors.push(`El vehículo ${vehicle.placa} no tiene rendimiento configurado.`);
-        }
-
-        if (detail.monto && !estimates[index]?.data) {
-            errors.push(estimates[index]?.error || `Espera la estimación de precio vigente de la línea ${index + 1}.`);
-        }
+    checks.push({
+        label: 'Conductor activo',
+        valid: isActive(assignedDriver?.activo),
+        error: assignedDriver?.activo === false || assignedDriver?.activo === 0
+            ? 'El conductor de la solicitud está inactivo.'
+            : 'No se pudo confirmar que el conductor de la solicitud esté activo.',
+    });
+    checks.push({
+        label: 'Gasolinera seleccionada',
+        valid: Boolean(form.gasolinera_id),
+        error: 'Selecciona una gasolinera.',
     });
 
     form.detalles.forEach((detail, index) => {
-        if (detail.tipo_destino === 'mgp' && detail.monto && !estimates[index]?.data) {
-            errors.push(estimates[index]?.error || `Espera la estimación de precio vigente de la línea ${index + 1}.`);
+        if (detail.tipo_destino === 'vehiculo') {
+            const vehicle = selectedVehicle(detail);
+            checks.push({
+                label: `Vehículo activo en línea ${index + 1}`,
+                valid: Boolean(vehicle && isActive(vehicle.activo)),
+                error: vehicle
+                    ? `El vehículo ${vehicle.placa} no está activo o no se pudo confirmar su estado.`
+                    : `Selecciona un vehículo para la línea ${index + 1}.`,
+            });
+            checks.push({
+                label: `Rendimiento configurado en línea ${index + 1}`,
+                valid: Number(vehicle?.rendimiento_km_litro) > 0,
+                error: `El vehículo ${vehicle?.placa || `de la línea ${index + 1}`} no tiene rendimiento configurado.`,
+            });
         }
+
+        checks.push({
+            label: `Tarifa vigente para ${form.ciudad} en línea ${index + 1}`,
+            valid: hasCurrentPrice(detail),
+            error: `No hay una tarifa vigente disponible para ${currentFuelFor(detail)} en ${form.ciudad}.`,
+        });
+        const estimate = estimates[index]?.data;
+        checks.push({
+            label: `Galones y monto estimados en línea ${index + 1}`,
+            valid: Boolean(
+                estimate
+                && Number(estimate.precio_por_galon) > 0
+                && Number(estimate.galones_aproximados) > 0
+                && Number(estimate.monto_autorizado ?? detail.monto) > 0
+            ),
+            error: estimates[index]?.error || `Completa el monto y espera el cálculo de galones de la línea ${index + 1}.`,
+        });
     });
 
-    return [...new Set(errors)];
+    return checks;
 });
+const readinessErrors = computed(() => [...new Set(
+    readinessChecks.value.filter((check) => !check.valid).map((check) => check.error),
+)]);
 
 const getSolicitudDestinoTipos = (solicitud) => {
     if (!solicitud) return [];
@@ -244,6 +290,7 @@ const estimateLine = (index) => {
         estimates[index] = null;
         return;
     }
+    estimates[index] = { data: null, loading: true, error: '' };
 
     if (detalle.tipo_destino === 'vehiculo' && !detalle.vehiculo_id) {
         estimates[index] = {
@@ -341,7 +388,7 @@ onMounted(() => {
                     </div>
                 </div>
 
-                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
                     <label class="text-xs font-semibold text-[#706A7A]">
                         Conductor
                         <select
@@ -399,6 +446,17 @@ onMounted(() => {
                             @change="applyFilters"
                         >
                     </label>
+                    <label class="text-xs font-semibold text-[#706A7A] xl:col-span-2">
+                        Buscar orden, solicitud, conductor, vehículo o gasolinera
+                        <input
+                            v-model="filters.buscar"
+                            type="search"
+                            maxlength="100"
+                            placeholder="Código, nombre, placa o estación"
+                            class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] bg-white px-3 py-2.5 text-sm font-normal text-[#24212D] outline-none focus:border-[#6042A6] focus:ring-2 focus:ring-[#6042A6]/15"
+                            @input="scheduleSearch"
+                        >
+                    </label>
                 </div>
             </section>
 
@@ -424,7 +482,8 @@ onMounted(() => {
                                     {{ orden.numero_orden || `Orden #${orden.id}` }}
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">
-                                    {{ orden.solicitud_id ? `Solicitud #${orden.solicitud_id}` : '—' }}
+                                    <span v-if="orden.solicitud_id">Solicitud #{{ orden.solicitud_id }}</span>
+                                    <span v-else>—</span>
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#24212D]">{{ conductorNombre(orden) }}</td>
                                 <td class="max-w-56 px-5 py-4 text-sm text-[#706A7A]">{{ ordenDestino(orden) }}</td>
@@ -479,6 +538,9 @@ onMounted(() => {
                 </div>
 
                 <form class="space-y-5" @submit.prevent="submitForm">
+                    <p v-if="form.errors.api" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+                        {{ form.errors.api }}
+                    </p>
                     <div>
                         <label for="orden-solicitud" class="mb-1.5 block text-sm font-semibold text-[#24212D]">Solicitud pendiente</label>
                         <select
@@ -552,13 +614,16 @@ onMounted(() => {
                     </div>
 
                     <div class="space-y-3">
-                        <div v-if="readinessErrors.length" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900" role="status">
-                            <p class="font-bold">Revisa antes de emitir</p>
-                            <ul class="mt-1 list-inside list-disc">
-                                <li v-for="error in readinessErrors" :key="error">{{ error }}</li>
+                        <div class="rounded-xl border px-4 py-4 text-sm" :class="readinessErrors.length ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-900'" role="status">
+                            <p class="font-bold">Validaciones previas</p>
+                            <ul class="mt-2 grid gap-1.5 sm:grid-cols-2">
+                                <li v-for="check in readinessChecks" :key="check.label" class="flex items-start gap-2">
+                                    <span :class="check.valid ? 'text-emerald-700' : 'text-amber-700'" aria-hidden="true">{{ check.valid ? '✓' : '•' }}</span>
+                                    <span>{{ check.valid ? check.label : check.error }}</span>
+                                </li>
                             </ul>
                         </div>
-                        <p v-if="form.errors.readiness" class="text-xs text-rose-700" role="alert">{{ form.errors.readiness }}</p>
+                        <p v-if="form.errors.readiness && readinessErrors.length" class="text-sm text-rose-700" role="alert">{{ form.errors.readiness }}</p>
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="text-sm font-bold text-[#24212D]">Líneas de combustible autorizadas</h3>
                             <button
@@ -635,7 +700,11 @@ onMounted(() => {
                             </div>
                             <div v-else-if="estimates[index]?.data" class="mt-3 rounded-xl bg-[#EEE7FA]/60 p-3">
                                 <p class="text-[10px] font-bold uppercase tracking-wide text-[#6042A6]">Estimación al precio vigente</p>
-                                <dl class="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                                <dl class="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
+                                    <div>
+                                        <dt class="text-[#706A7A]">Monto estimado</dt>
+                                        <dd class="mt-0.5 font-bold text-[#24212D]">{{ formatCurrency(estimates[index].data.monto_autorizado ?? detalle.monto) }}</dd>
+                                    </div>
                                     <div>
                                         <dt class="text-[#706A7A]">Precio / galón</dt>
                                         <dd class="mt-0.5 font-bold text-[#24212D]">{{ formatCurrency(estimates[index].data.precio_por_galon) }}</dd>

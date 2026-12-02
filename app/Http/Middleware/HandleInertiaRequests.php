@@ -35,9 +35,11 @@ class HandleInertiaRequests extends Middleware
         $canConsult = $usuario
             ? ($hasRole('admin') || $hasRole('supervisor') || $hasRole('contabilidad'))
             : false;
+        $serverUrl = rtrim((string) config('services.geocom.server_url'), '/');
 
         return [
             ...parent::share($request),
+            'server_url' => $serverUrl,
             'auth' => [
                 'user' => $usuario
                     ? [
@@ -50,7 +52,7 @@ class HandleInertiaRequests extends Middleware
                     : null,
                 'can_operate' => $canOperate,
                 'can_consult' => $canConsult,
-                'server_url' => rtrim((string) config('services.geocom.server_url'), '/'),
+                'server_url' => $serverUrl,
             ],
             'can_operate' => $canOperate,
             'can_consult' => $canConsult,

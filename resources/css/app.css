@@ -9,3 +9,29 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+@layer base {
+    html {
+        font-size: 17px;
+    }
+
+    table th {
+        font-size: max(0.75rem, 0.875em) !important;
+    }
+
+    table td {
+        font-size: max(0.875rem, 0.875em) !important;
+    }
+
+    main [class*='text-[9px]'],
+    main [class*='text-[10px]'],
+    main [class*='text-[11px]'] {
+        font-size: max(0.75rem, 12px) !important;
+    }
+
+    input:not([type='checkbox']):not([type='radio']),
+    select,
+    textarea {
+        min-height: 2.75rem;
+    }
+}

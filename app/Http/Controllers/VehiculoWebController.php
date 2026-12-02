@@ -12,32 +12,32 @@ class VehiculoWebController extends Controller
     public function index(Request $request, GeocomApiClient $api)
     {
         $filters = $request->validate([
+            'placa' => ['nullable', 'string', 'max:100'],
             'buscar' => ['nullable', 'string', 'max:100'],
             'tipo_combustible' => ['nullable', 'in:diesel,gasolina'],
             'activo' => ['nullable', 'in:1,0'],
         ]);
         $payload = $api->get('/vehiculos', [
             ...$filters,
-            'per_page' => 100,
+            'incluir_inactivos' => 1,
+            'per_page' => 30,
+            'page' => $request->integer('page', 1),
         ])->json();
         $vehicles = GeocomApiData::records($payload);
-        $vehicles = array_values(array_filter($vehicles, function ($vehicle) use ($filters) {
-            $term = mb_strtolower($filters['buscar'] ?? '');
-            $matchesText = $term === '' || str_contains(mb_strtolower(implode(' ', [
-                $vehicle['placa'] ?? '',
-                $vehicle['marca'] ?? '',
-                $vehicle['modelo'] ?? '',
-            ])), $term);
-            $matchesFuel = ! isset($filters['tipo_combustible'])
-                || ($vehicle['tipo_combustible'] ?? '') === $filters['tipo_combustible'];
-            $matchesActive = ! isset($filters['activo'])
-                || (bool) ($vehicle['activo'] ?? false) === ($filters['activo'] === '1');
-
-            return $matchesText && $matchesFuel && $matchesActive;
-        }));
+        foreach ($vehicles as &$vehicle) {
+            if (! empty($vehicle['foto_url']) && ! empty($vehicle['id'])) {
+                $vehicle['foto_url'] = route('web.vehiculos.ver-foto', ['id' => $vehicle['id']]);
+            }
+        }
+        unset($vehicle);
+        if (isset($payload['data']) && is_array($payload['data'])) {
+            $payload['data'] = $vehicles;
+        } else {
+            $payload = $vehicles;
+        }
 
         return Inertia::render('Vehiculos/Index', [
-            'vehiculos' => GeocomApiData::paginate($vehicles, 30),
+            'vehiculos' => GeocomApiData::paginate($payload, 30),
             'filtros' => $filters,
             'server_filtering' => true,
         ]);
@@ -87,5 +87,16 @@ class VehiculoWebController extends Controller
         $api->post("/vehiculos/{$id}/foto", ['foto' => $request->file('foto')], true);
 
         return back()->with('success', 'La fotografía del vehículo se subió a GEOCOM.');
+    }
+
+    public function verFoto(string $id, GeocomApiClient $api)
+    {
+        $response = $api->get("/vehiculos/{$id}/foto");
+
+        return response($response->body(), $response->status(), [
+            'Content-Type' => $response->header('Content-Type', 'application/octet-stream'),
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Conductor;
+use App\Models\Combustible;
 use App\Models\Evidencia;
 use App\Models\Gasolinera;
 use App\Models\Orden;
@@ -50,6 +51,15 @@ class ApiWorkflowTest extends TestCase
             'nombre' => 'Estación API',
             'codigo_qr' => 'qr-'.Str::uuid(),
         ]);
+        Combustible::create([
+            'combustible' => 'diesel',
+            'ciudad' => 'tegucigalpa',
+            'precio' => 100,
+            'variacion' => 0,
+            'vigente_desde' => now()->toDateString(),
+            'estado' => 'vigente',
+            'fuente' => 'test',
+        ]);
         Sanctum::actingAs($conductorUser);
         $solicitudResponse = $this->postJson('/api/solicitudes', [
             'tipo_destino' => 'vehiculo',
@@ -80,6 +90,7 @@ class ApiWorkflowTest extends TestCase
         $payload = [
             'solicitud_id' => $solicitud->id,
             'gasolinera_id' => $gasolinera->id,
+            'ciudad' => 'tegucigalpa',
             'horas_vigencia' => 2,
             'detalles' => [[
                 'tipo_destino' => 'vehiculo',
@@ -104,6 +115,12 @@ class ApiWorkflowTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('estado', 'pendiente')
             ->assertJsonPath('detalles.0.monto', '150.00');
+        $this->getJson('/api/ordenes?vehiculo_id='.$vehiculo->id.'&buscar='.$vehiculo->placa)
+            ->assertOk()
+            ->assertJsonPath('data.0.solicitud_id', $solicitud->id);
+        $this->getJson('/api/ordenes?solicitud_ids='.$solicitud->id)
+            ->assertOk()
+            ->assertJsonPath('data.0.solicitud_id', $solicitud->id);
         $this->assertDatabaseHas('solicitudes', [
             'id' => $solicitud->id,
             'estado' => 'aprobada',

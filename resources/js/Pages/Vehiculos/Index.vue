@@ -1,6 +1,6 @@
 <script setup>
 import { useForm, router, usePage } from '@inertiajs/vue3';
-import { reactive, ref, watch } from 'vue';
+import { onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -16,6 +16,7 @@ const props = defineProps({
 
 const page = usePage();
 const filters = reactive({
+    placa: props.filtros.placa || '',
     buscar: props.filtros.buscar || '',
     tipo_combustible: props.filtros.tipo_combustible || '',
     activo: props.filtros.activo ?? '',
@@ -28,8 +29,14 @@ watch(filters, (values) => {
         router.get('/vehiculos', query, { preserveState: true, preserveScroll: true, replace: true });
     }, 250);
 });
+onBeforeUnmount(() => window.clearTimeout(filterTimer));
 
-const photoUrl = (path) => mediaUrl(path, page.props.server_url);
+const photoUrl = (vehiculo) => vehiculo.foto_url
+    || mediaUrl(vehiculo.foto_ruta, page.props.server_url);
+const hideVehiclePhoto = (event) => {
+    hideBrokenImage(event);
+    event.currentTarget.parentElement.hidden = true;
+};
 const formVisible = ref(false);
 const editingVehiculo = ref(null);
 const form = useForm({
@@ -110,18 +117,21 @@ const deleteVehiculo = (vehiculo) => {
                 </button>
             </header>
 
-            <section class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3" aria-label="Filtros de vehículos">
-                <label class="text-xs font-semibold text-slate-600">Buscar placa, marca o modelo
-                    <input v-model="filters.buscar" type="search" maxlength="100" placeholder="Ej. ABC-123" class="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-amber-500">
+            <section class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-4" aria-label="Filtros de vehículos">
+                <label class="text-sm font-semibold text-slate-600">Placa
+                    <input v-model="filters.placa" type="search" maxlength="100" placeholder="Ej. ABC-123" class="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-amber-500">
                 </label>
-                <label class="text-xs font-semibold text-slate-600">Combustible
+                <label class="text-sm font-semibold text-slate-600">Marca o modelo
+                    <input v-model="filters.buscar" type="search" maxlength="100" placeholder="Ej. Toyota Corolla" class="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-amber-500">
+                </label>
+                <label class="text-sm font-semibold text-slate-600">Combustible
                     <select v-model="filters.tipo_combustible" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900">
                         <option value="">Todos</option>
                         <option value="gasolina">Gasolina</option>
                         <option value="diesel">Diésel</option>
                     </select>
                 </label>
-                <label class="text-xs font-semibold text-slate-600">Estado
+                <label class="text-sm font-semibold text-slate-600">Estado
                     <select v-model="filters.activo" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900">
                         <option value="">Todos</option>
                         <option value="1">Activos</option>
@@ -271,13 +281,21 @@ const deleteVehiculo = (vehiculo) => {
                                 <td class="px-5 py-3">
                                     <div class="relative grid h-12 w-16 place-items-center overflow-hidden rounded-lg bg-slate-100 text-[10px] font-medium text-slate-400">
                                         <span aria-hidden="true">Sin foto</span>
-                                        <img
-                                            v-if="vehiculo.foto_ruta"
-                                            :src="photoUrl(vehiculo.foto_ruta)"
-                                            :alt="`Foto de ${vehiculo.placa}`"
-                                            class="absolute inset-0 h-full w-full object-cover"
-                                            @error="hideBrokenImage"
+                                        <a
+                                            v-if="photoUrl(vehiculo)"
+                                            :href="photoUrl(vehiculo)"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="absolute inset-0"
+                                            :aria-label="`Abrir foto de ${vehiculo.placa} en una pestaña nueva`"
                                         >
+                                            <img
+                                                :src="photoUrl(vehiculo)"
+                                                :alt="`Foto de ${vehiculo.placa}`"
+                                                class="h-full w-full object-cover"
+                                                @error="hideVehiclePhoto"
+                                            >
+                                        </a>
                                     </div>
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-900">{{ vehiculo.placa }}</td>
@@ -314,7 +332,7 @@ const deleteVehiculo = (vehiculo) => {
                             </tr>
                             <tr v-if="vehiculos.data.length === 0">
                                 <td :colspan="$page.props.can_operate ? 9 : 8" class="px-5 py-10 text-center text-sm text-slate-500">
-                                    No hay vehículos registrados.
+                                    No hay vehículos que coincidan con estos filtros.
                                 </td>
                             </tr>
                         </tbody>

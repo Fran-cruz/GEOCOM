@@ -43,6 +43,11 @@ class AuthWebController extends Controller
 
             return back()->withErrors(['email' => 'No se pudo conectar con GEOCOM. Verifica tu conexión e inténtalo de nuevo.'])
                 ->onlyInput('email');
+        } catch (RequestException $exception) {
+            report($exception);
+
+            return back()->withErrors(['api' => 'GEOCOM no pudo completar el inicio de sesión. Inténtalo de nuevo más tarde.'])
+                ->onlyInput('email');
         } catch (ValidationException $exception) {
             $errors = [];
             foreach ($exception->errors() as $field => $messages) {
@@ -77,19 +82,27 @@ class AuthWebController extends Controller
         $request->session()->regenerate();
         $request->session()->put('geocom_api_token', $token);
         try {
-            $profile = $api->get('/me')->json();
-        } catch (RequestException $exception) {
-            if (! in_array($exception->response->status(), [404, 405], true)) {
-                throw $exception;
-            }
             try {
-                $profile = $api->get('/yo')->json();
-            } catch (RequestException $fallbackException) {
-                if (! in_array($fallbackException->response->status(), [404, 405], true)) {
-                    throw $fallbackException;
+                $profile = $api->get('/me')->json();
+            } catch (RequestException $exception) {
+                if (! in_array($exception->response->status(), [404, 405], true)) {
+                    throw $exception;
                 }
-                $profile = null;
+                try {
+                    $profile = $api->get('/yo')->json();
+                } catch (RequestException $fallbackException) {
+                    if (! in_array($fallbackException->response->status(), [404, 405], true)) {
+                        throw $fallbackException;
+                    }
+                    $profile = null;
+                }
             }
+        } catch (ConnectionException|RequestException|AuthenticationException $exception) {
+            report($exception);
+            $request->session()->forget('geocom_api_token');
+
+            return back()->withErrors(['api' => 'No se pudo verificar tu perfil en GEOCOM. Inténtalo de nuevo.'])
+                ->onlyInput('email');
         }
         if (is_array($profile)) {
             $profileUser = $profile['user'] ?? $profile['usuario'] ?? $profile['data']['user']
@@ -112,24 +125,32 @@ class AuthWebController extends Controller
         ]);
         Auth::login(new GeocomUser($user));
 
-        return redirect('/dashboard');
+        return redirect('/dashboard')->with('success', 'Bienvenido a GEOCOM, '.$user['name'].'.');
     }
 
     public function logout(Request $request, GeocomApiClient $api)
     {
+        $logoutConfirmed = true;
         try {
             $api->post('/logout');
         } catch (ConnectionException $exception) {
             report($exception);
+            $logoutConfirmed = false;
         } catch (\Illuminate\Http\Client\RequestException $exception) {
             report($exception);
+            $logoutConfirmed = false;
+        } catch (AuthenticationException $exception) {
+            report($exception);
+            $logoutConfirmed = false;
         }
 
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/login')->with('success', 'Tu sesión se cerró correctamente.');
+        return $logoutConfirmed
+            ? redirect('/login')->with('success', 'Tu sesión se cerró correctamente.')
+            : redirect('/login')->with('error', 'Tu sesión local se cerró, pero GEOCOM no confirmó el cierre remoto.');
     }
 
     private function normalizeUser(array $user): array

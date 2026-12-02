@@ -26,6 +26,7 @@ class WebRoleAccessTest extends TestCase
             'password' => 'remote-password',
         ])->assertRedirect('/dashboard')
             ->assertSessionHas('geocom_api_token', 'fake-sanctum-token')
+            ->assertSessionHas('success', 'Bienvenido a GEOCOM, Portal Admin.')
             ->assertSessionHas('geocom_api_user.roles.0.nombre', 'admin');
 
         $this->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -53,6 +54,32 @@ class WebRoleAccessTest extends TestCase
             'password' => 'wrong-password',
         ])->assertRedirect('/login')
             ->assertSessionHasErrors(['email' => 'Correo o contraseña incorrectos.']);
+
+        $this->assertGuest('web');
+    }
+
+    public function test_remote_connection_failure_is_visible_on_login(): void
+    {
+        Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('Railway unavailable'));
+
+        $this->from('/login')->post('/login', [
+            'email' => 'admin@example.test',
+            'password' => 'remote-password',
+        ])->assertRedirect('/login')
+            ->assertSessionHasErrors([
+                'email' => 'No se pudo conectar con GEOCOM. Verifica tu conexión e inténtalo de nuevo.',
+            ]);
+    }
+
+    public function test_logout_failure_still_ends_the_local_session_with_a_clear_warning(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'logout'
+            ? Http::response(['message' => 'Unavailable'], 503)
+            : null);
+        $this->signInToPortal();
+
+        $this->post('/logout')->assertRedirect('/login')
+            ->assertSessionHas('error', 'Tu sesión local se cerró, pero GEOCOM no confirmó el cierre remoto.');
 
         $this->assertGuest('web');
     }

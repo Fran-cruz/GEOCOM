@@ -41,6 +41,32 @@ class SupervisorAccessTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_vehicle_filters_include_inactive_only_when_requested(): void
+    {
+        $active = Vehiculo::create([
+            'placa' => 'FILTRO-ACTIVO',
+            'marca' => 'Toyota',
+            'modelo' => 'Hilux',
+            'activo' => true,
+        ]);
+        Vehiculo::create([
+            'placa' => 'FILTRO-INACTIVO',
+            'marca' => 'Toyota',
+            'modelo' => 'Corolla',
+            'activo' => false,
+        ]);
+        Sanctum::actingAs($this->userWithRole('admin'));
+
+        $this->getJson('/api/vehiculos?incluir_inactivos=1&activo=0&buscar=Toyota')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.placa', 'FILTRO-INACTIVO');
+
+        $this->getJson('/api/vehiculos?placa=FILTRO-ACTIVO')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $active->id);
+    }
+
     public function test_supervisor_can_read_weekly_fuel_price_history(): void
     {
         Sanctum::actingAs($this->userWithRole('supervisor'));

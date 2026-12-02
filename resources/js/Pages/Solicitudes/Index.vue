@@ -198,6 +198,7 @@ const formatDate = (value) => {
                                 <th class="min-w-52 px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Descripción de actividad</th>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Estado</th>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Fecha</th>
+                                <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Orden asociada</th>
                                 <th v-if="canOperate" class="whitespace-nowrap px-5 py-3.5 text-right text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Acciones</th>
                             </tr>
                         </thead>
@@ -212,24 +213,27 @@ const formatDate = (value) => {
                                 <td class="max-w-sm px-5 py-4 text-sm text-[#706A7A]">{{ solicitud.descripcion_actividad || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4"><StatusBadge :status="solicitud.estado || 'pendiente'" /></td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">{{ formatDate(solicitud.created_at || solicitud.fecha) }}</td>
+                                <td class="whitespace-nowrap px-5 py-4 text-sm">
+                                    <Link
+                                        v-if="ordenesPorSolicitud[solicitud.id]"
+                                        :href="`/ordenes/${ordenesPorSolicitud[solicitud.id]}`"
+                                        class="font-semibold text-emerald-700 hover:underline"
+                                    >
+                                        Ver orden #{{ ordenesPorSolicitud[solicitud.id] }}
+                                    </Link>
+                                    <span v-else class="text-[#706A7A]">—</span>
+                                </td>
                                 <td v-if="canOperate" class="whitespace-nowrap px-5 py-4 text-right">
                                     <div class="flex justify-end gap-2">
                                         <Link
-                                            v-if="solicitud.estado === 'pendiente'"
+                                            v-if="solicitud.estado === 'pendiente' && !ordenesPorSolicitud[solicitud.id]"
                                             :href="`/ordenes?solicitud_id=${solicitud.id}`"
                                             class="rounded-lg bg-[#6042A6] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#342052]"
                                         >
                                             Aprobar y Asignar Orden
                                         </Link>
-                                        <Link
-                                            v-else-if="ordenesPorSolicitud[solicitud.id]"
-                                            :href="`/ordenes/${ordenesPorSolicitud[solicitud.id]}`"
-                                            class="rounded-lg px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                                        >
-                                            Ver orden #{{ ordenesPorSolicitud[solicitud.id] }}
-                                        </Link>
                                         <button
-                                            v-if="solicitud.estado === 'pendiente'"
+                                            v-if="solicitud.estado === 'pendiente' && !ordenesPorSolicitud[solicitud.id]"
                                             type="button"
                                             :disabled="rejectForm.processing"
                                             class="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
@@ -241,7 +245,7 @@ const formatDate = (value) => {
                                 </td>
                             </tr>
                             <tr v-if="!solicitudesVisibles.length">
-                                <td :colspan="canOperate ? 7 : 6" class="px-5 py-12 text-center text-sm text-[#706A7A]">
+                                <td :colspan="canOperate ? 8 : 7" class="px-5 py-12 text-center text-sm text-[#706A7A]">
                                     No hay solicitudes que coincidan con los filtros.
                                 </td>
                             </tr>

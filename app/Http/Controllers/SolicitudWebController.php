@@ -18,7 +18,13 @@ class SolicitudWebController extends Controller
             'actividad' => ['nullable', 'string', 'max:255'],
         ]);
         $solicitudes = $api->get('/solicitudes', [...$filters, 'per_page' => 15])->json();
-        $orders = GeocomApiData::records($api->get('/ordenes', ['per_page' => 100])->json());
+        $solicitudIds = array_column(GeocomApiData::records($solicitudes), 'id');
+        $orders = $solicitudIds
+            ? GeocomApiData::records($api->get('/ordenes', [
+                'solicitud_ids' => implode(',', $solicitudIds),
+                'per_page' => 100,
+            ])->json())
+            : [];
         $orderByRequest = [];
         foreach ($orders as $order) {
             if (isset($order['solicitud_id'])) {

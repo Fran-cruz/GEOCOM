@@ -59,7 +59,7 @@ class CombustibleWebController extends Controller
             'ejecuciones' => [],
             'revisiones' => [],
             'filtros' => $filters,
-            'puede_editar' => false,
+            'puede_editar' => $request->user()?->hasRole('admin') ?? false,
             'correccion_disponible' => false,
         ]);
     }

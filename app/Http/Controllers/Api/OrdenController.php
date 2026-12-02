@@ -21,7 +21,7 @@ class OrdenController extends Controller
         Orden::marcarVencidas(); // respaldo: actualiza vencimientos antes de listar
 
         // when() aplica cada filtro solo si viene en la petición
-        $consulta = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])
+        $consulta = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea,tipo_destino', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])
             ->when($request->estado, function ($q, $v) {
                 $estados = array_filter(array_map('trim', explode(',', $v)));
 
@@ -29,6 +29,27 @@ class OrdenController extends Controller
             })
             ->when($request->conductor_id,  fn ($q, $v) => $q->where('conductor_id', $v))
             ->when($request->gasolinera_id, fn ($q, $v) => $q->where('gasolinera_id', $v))
+            ->when($request->vehiculo_id, fn ($q, $v) => $q->whereHas(
+                'detalles',
+                fn ($details) => $details->where('vehiculo_id', $v)
+            ))
+            ->when($request->solicitud_ids, function ($q, $ids) {
+                return $q->whereIn('solicitud_id', array_filter(explode(',', $ids)));
+            })
+            ->when($request->filled('buscar'), function ($q) use ($request) {
+                $term = '%'.$request->input('buscar').'%';
+                $q->where(function ($query) use ($term) {
+                    $query->where('numero_orden', 'like', $term)
+                        ->orWhere('id', 'like', $term)
+                        ->orWhere('solicitud_id', 'like', $term)
+                        ->orWhereHas('conductor.usuario', fn ($user) => $user->where('name', 'like', $term))
+                        ->orWhereHas('gasolinera', fn ($station) => $station->where('nombre', 'like', $term))
+                        ->orWhereHas('detalles.vehiculo', fn ($vehicle) => $vehicle
+                            ->where('placa', 'like', $term)
+                            ->orWhere('marca', 'like', $term)
+                            ->orWhere('modelo', 'like', $term));
+                });
+            })
             ->when($request->desde,         fn ($q, $v) => $q->whereDate('fecha_asignacion', '>=', $v))
             ->when($request->hasta,         fn ($q, $v) => $q->whereDate('fecha_asignacion', '<=', $v))
             ->latest('fecha_asignacion');
@@ -37,10 +58,11 @@ class OrdenController extends Controller
         if ($conductor = $request->user()->conductor) {
             $consulta->where('conductor_id', $conductor->id)->where('estado', '!=', 'vencida');
 
-            return $consulta->paginate(15)->through(fn ($orden) => $this->presentarParaConductor($orden));
+            return $consulta->paginate(min(max($request->integer('per_page', 15), 1), 100))
+                ->through(fn ($orden) => $this->presentarParaConductor($orden));
         }
 
-        return $consulta->paginate(15);
+        return $consulta->paginate(min(max($request->integer('per_page', 15), 1), 100));
     }
 
     // El admin asigna los montos y se genera la orden
@@ -49,6 +71,7 @@ class OrdenController extends Controller
         $datos = $request->validate([
             'solicitud_id'               => 'required|exists:solicitudes,id',
             'gasolinera_id'              => 'nullable|exists:gasolineras,id',
+            'ciudad'                     => 'nullable|in:tegucigalpa,san_pedro_sula',
             'horas_vigencia'             => 'required|integer|between:1,3',
             'detalles'                   => 'required|array|min:1|max:2', // máx. una línea de vehículo y una de MGP
             'detalles.*.tipo_destino'    => 'required|in:vehiculo,mgp',
@@ -67,6 +90,7 @@ class OrdenController extends Controller
         $orden = DB::transaction(function () use ($datos, $request, $destinos) {
             $solicitud = Solicitud::whereKey($datos['solicitud_id'])->lockForUpdate()->firstOrFail();
             abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
+            abort_unless($solicitud->conductor?->activo, 422, 'El conductor de la solicitud está inactivo.');
             abort_if(
                 Orden::where('solicitud_id', $solicitud->id)->exists(),
                 422,
@@ -125,12 +149,23 @@ class OrdenController extends Controller
                 $tipo = $linea['tipo_destino'] === 'vehiculo'
                     ? ($vehiculo?->tipo_combustible ?: 'diesel')
                     : 'gasolina';
+                abort_unless(
+                    ! $vehiculo || ($vehiculo->activo && (float) $vehiculo->rendimiento_km_litro > 0),
+                    422,
+                    'El vehículo debe estar activo y tener rendimiento configurado.'
+                );
 
                 $estimacion = EstimadorCombustible::calcular(
                     (float) $linea['monto'],
                     EstimadorCombustible::clavePrecio($tipo),
-                    $vehiculo
+                    $vehiculo,
+                    $datos['ciudad'] ?? null
                 ) ?? [];
+                abort_unless(
+                    $estimacion !== [],
+                    422,
+                    'No hay una tarifa vigente para el combustible y ciudad seleccionados.'
+                );
 
                 $orden->detalles()->create([
                     'tipo_destino'     => $linea['tipo_destino'],
@@ -264,7 +299,7 @@ class OrdenController extends Controller
     {
         Orden::marcarVencidas();
 
-        $orden = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])->findOrFail($id);
+        $orden = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea,tipo_destino', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])->findOrFail($id);
 
         if ($conductor = $request->user()->conductor) {
             abort_if($orden->conductor_id !== $conductor->id, 403); // no es suya

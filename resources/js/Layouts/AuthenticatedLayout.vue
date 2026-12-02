@@ -69,16 +69,18 @@ watch(currentPath, closeMobileMenu);
             <div class="flex items-center justify-between border-b border-white/10 px-6 py-6">
                 <Link
                     href="/dashboard"
-                    class="flex items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
+                    class="flex items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
                     aria-label="GESTCOM, ir al dashboard"
                     @click="closeMobileMenu"
                 >
-                    <img
-                        src="/Images/logo-gestcom.png"
-                        alt="GESTCOM"
-                        class="h-14 w-14 shrink-0 object-contain mix-blend-multiply"
-                    >
-                    <span class="text-[10px] tracking-wide text-white/50">Gestión institucional</span>
+                    <span class="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center rounded-xl bg-white p-2.5 shadow-sm">
+                        <img
+                            src="/Images/logo-gestcom.png"
+                            alt="GESTCOM"
+                            class="h-full w-full object-contain"
+                        >
+                    </span>
+                    <span class="max-w-28 text-xs leading-5 tracking-wide text-white/70">Gestión institucional</span>
                 </Link>
                 <button
                     type="button"
@@ -93,13 +95,13 @@ watch(currentPath, closeMobileMenu);
             </div>
 
             <div class="px-5 pt-7">
-                <p class="px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Menú principal</p>
-                <nav v-if="canConsult" aria-label="Navegación principal" class="mt-3 space-y-1">
+                <p class="px-3 text-xs font-bold uppercase tracking-[0.18em] text-white/50">Menú principal</p>
+                <nav v-if="canConsult" aria-label="Navegación principal" class="mt-3 space-y-1.5">
                     <Link
                         v-for="item in navigation"
                         :key="item.href"
                         :href="item.href"
-                        class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
+                        class="group flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
                         :class="isActive(item.href)
                             ? 'bg-[#6042A6] text-white shadow-[0_8px_24px_rgba(20,10,40,0.18)]'
                             : 'text-white/70 hover:bg-white/8 hover:text-white'"
@@ -107,7 +109,7 @@ watch(currentPath, closeMobileMenu);
                         @click="closeMobileMenu"
                     >
                         <span
-                            class="grid h-7 min-w-7 place-items-center rounded-lg border text-[10px] font-bold transition"
+                            class="grid h-8 min-w-8 place-items-center rounded-lg border text-xs font-bold transition"
                             :class="isActive(item.href)
                                 ? 'border-white/20 bg-white/12 text-white'
                                 : 'border-white/10 bg-white/5 text-white/55 group-hover:border-white/20 group-hover:text-white'"
@@ -119,7 +121,7 @@ watch(currentPath, closeMobileMenu);
                         <span v-if="isActive(item.href)" class="ml-auto h-1.5 w-1.5 rounded-full bg-[#EEE7FA]" />
                     </Link>
                 </nav>
-                <p v-else class="mt-3 rounded-xl bg-white/5 px-3 py-3 text-xs leading-5 text-white/60">
+                <p v-else class="mt-3 rounded-xl bg-white/5 px-3 py-3 text-sm leading-6 text-white/70">
                     Tu cuenta no tiene acceso a los módulos de consulta.
                 </p>
             </div>
@@ -131,12 +133,12 @@ watch(currentPath, closeMobileMenu);
                             {{ user?.name?.slice(0, 1)?.toUpperCase() || 'U' }}
                         </span>
                         <span class="min-w-0">
-                            <span class="block truncate text-xs font-semibold text-white">{{ user?.name || 'Usuario' }}</span>
-                            <span class="mt-0.5 block truncate text-[10px] text-white/50">{{ roleLabel }}</span>
+                            <span class="block truncate text-sm font-semibold text-white">{{ user?.name || 'Usuario' }}</span>
+                            <span class="mt-0.5 block truncate text-xs text-white/60">{{ roleLabel }}</span>
                         </span>
                     </div>
                 </div>
-                <p class="mt-4 px-1 text-[10px] tracking-wide text-white/35">GESTCOM · Portal institucional</p>
+                <p class="mt-4 px-1 text-xs tracking-wide text-white/45">GESTCOM · Portal institucional</p>
             </div>
         </aside>
 
@@ -156,10 +158,10 @@ watch(currentPath, closeMobileMenu);
                             </svg>
                         </button>
                         <div class="min-w-0">
-                            <span class="inline-flex rounded-full bg-[#EEE7FA] px-2 py-1 text-[9px] font-bold uppercase tracking-[0.14em] text-[#6042A6]">
+                            <span class="inline-flex rounded-full bg-[#EEE7FA] px-2.5 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#6042A6]">
                                 Portal institucional
                             </span>
-                            <p class="mt-0.5 truncate text-sm font-semibold text-[#24212D]">
+                            <p class="mt-1 truncate text-base font-semibold text-[#24212D]">
                                 {{ user ? `Bienvenido, ${user.name}` : 'Bienvenido a GESTCOM' }}
                             </p>
                         </div>
@@ -167,14 +169,14 @@ watch(currentPath, closeMobileMenu);
 
                     <div class="flex shrink-0 items-center gap-3 sm:gap-4">
                         <div v-if="user" class="hidden text-right sm:block">
-                            <p class="max-w-48 truncate text-xs font-semibold text-[#24212D]">{{ user.name }}</p>
-                            <p class="mt-0.5 text-[10px] text-[#706A7A]">{{ roleLabel }}</p>
+                            <p class="max-w-48 truncate text-sm font-semibold text-[#24212D]">{{ user.name }}</p>
+                            <p class="mt-0.5 text-xs text-[#706A7A]">{{ roleLabel }}</p>
                         </div>
                         <span v-if="user" class="hidden h-9 w-px bg-[#E5E0EB] sm:block" />
                         <button
                             v-if="user"
                             type="button"
-                            class="inline-flex items-center gap-2 rounded-xl border border-[#E5E0EB] px-3 py-2 text-xs font-semibold text-[#706A7A] transition hover:border-[#6042A6]/30 hover:bg-[#EEE7FA] hover:text-[#6042A6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/30"
+                            class="inline-flex items-center gap-2 rounded-xl border border-[#E5E0EB] px-4 py-2.5 text-sm font-semibold text-[#706A7A] transition hover:border-[#6042A6]/30 hover:bg-[#EEE7FA] hover:text-[#6042A6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/30"
                             @click="logout"
                         >
                             <svg viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
@@ -186,11 +188,11 @@ watch(currentPath, closeMobileMenu);
                 </div>
             </header>
 
-            <main class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
+            <main class="mx-auto w-full max-w-[1600px] px-4 py-7 sm:px-8 sm:py-9 lg:px-10">
                 <div v-if="flash.success || flash.error" class="mb-6 space-y-3">
                     <div
                         v-if="flash.success"
-                        class="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+                        class="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-base text-emerald-800"
                         role="status"
                     >
                         <span class="font-semibold">Listo</span>
@@ -198,7 +200,7 @@ watch(currentPath, closeMobileMenu);
                     </div>
                     <div
                         v-if="flash.error"
-                        class="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+                        class="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-base text-rose-800"
                         role="alert"
                     >
                         <span class="font-semibold">Atención</span>

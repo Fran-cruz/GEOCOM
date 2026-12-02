@@ -11,9 +11,25 @@ use Illuminate\Support\Facades\Storage;
 class VehiculoController extends Controller
 {
     // Solo vehículos activos, ordenados por placa
-    public function index()
+    public function index(Request $request)
     {
-        return Vehiculo::where('activo', true)->orderBy('placa')->paginate(30);
+        $query = Vehiculo::query()
+            ->when(! $request->boolean('incluir_inactivos'), fn ($query) => $query->where('activo', true))
+            ->when($request->filled('placa'), fn ($query) => $query->where('placa', 'like', '%'.$request->input('placa').'%'))
+            ->when($request->filled('buscar'), fn ($query) => $query->where(function ($query) use ($request) {
+                $term = '%'.$request->input('buscar').'%';
+                $query->where('marca', 'like', $term)->orWhere('modelo', 'like', $term);
+            }))
+            ->when($request->filled('tipo_combustible'), fn ($query) => $query->where(
+                'tipo_combustible',
+                $request->input('tipo_combustible')
+            ))
+            ->when($request->filled('activo'), fn ($query) => $query->where(
+                'activo',
+                $request->boolean('activo')
+            ));
+
+        return $query->orderBy('placa')->paginate(min(max($request->integer('per_page', 30), 1), 100));
     }
 
     public function store(Request $request)

@@ -16,6 +16,7 @@ const page = usePage();
 const imageUrl = (path) => mediaUrl(path, page.props.server_url);
 const canOperate = computed(() => Boolean(page.props.auth?.can_operate ?? page.props.can_operate));
 const enlargedEvidence = ref(null);
+const unavailableEvidence = ref(new Set());
 const rehabilitationModalOpen = ref(false);
 const rehabilitationForm = useForm({
     horas_vigencia: 1,
@@ -103,10 +104,17 @@ const combustibleLabel = (detalle) => ({
     super: 'Súper',
     diesel: 'Diésel',
     gasolina: 'Gasolina',
-}[detalle.combustible_precio || detalle.tipo_combustible] || detalle.combustible_precio || detalle.tipo_combustible || 'Combustible');
+}[detalle.combustible_precio || detalle.tipo_combustible] || 'No disponible');
 const stopBrokenImage = (event) => {
     hideBrokenImage(event);
     if (enlargedEvidence.value) enlargedEvidence.value = null;
+};
+const evidenceKey = (evidence) => String(evidence.id ?? `${evidence.tipo}-${evidence.ruta || ''}`);
+const evidenceAvailable = (evidence) => Boolean(evidence.url || evidence.ruta)
+    && !unavailableEvidence.value.has(evidenceKey(evidence));
+const markEvidenceUnavailable = (event, evidence) => {
+    hideBrokenImage(event);
+    unavailableEvidence.value.add(evidenceKey(evidence));
 };
 
 const formatNumber = (value) => value == null
@@ -284,19 +292,23 @@ const formatNumber = (value) => value == null
                                 v-for="evidencia in detalle.evidencias"
                                 :key="evidencia.id"
                                 type="button"
-                                class="group overflow-hidden rounded-xl border border-[#E5E0EB] bg-[#FAF9FC] text-left transition hover:border-[#6042A6]/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40"
+                                :disabled="!evidenceAvailable(evidencia)"
+                                class="group overflow-hidden rounded-xl border border-[#E5E0EB] bg-[#FAF9FC] text-left transition hover:border-[#6042A6]/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40 disabled:cursor-not-allowed disabled:opacity-70"
                                 :aria-label="`Ampliar evidencia: ${evidenciaLabel(evidencia.tipo)}`"
                                 @click="enlargedEvidence = evidencia"
                             >
                                 <span class="relative grid aspect-square place-items-center bg-slate-100 px-4 text-center text-xs text-slate-500">
-                                    Vista previa no disponible
                                     <img
+                                        v-if="evidenceAvailable(evidencia)"
                                         :src="evidencia.url || imageUrl(evidencia.ruta)"
                                         :alt="`Evidencia fotográfica: ${evidenciaLabel(evidencia.tipo)}`"
                                         class="absolute inset-0 h-full w-full object-cover transition duration-200 group-hover:scale-[1.02]"
                                         loading="lazy"
-                                        @error="hideBrokenImage"
+                                        @error="markEvidenceUnavailable($event, evidencia)"
                                     >
+                                    <span v-if="!evidenceAvailable(evidencia)">
+                                        {{ evidencia.url || evidencia.ruta ? 'Imagen no disponible' : 'Evidencia registrada sin imagen' }}
+                                    </span>
                                 </span>
                                 <span class="block px-3 py-2 text-xs font-semibold capitalize text-[#24212D]">{{ evidenciaLabel(evidencia.tipo) }}</span>
                             </button>

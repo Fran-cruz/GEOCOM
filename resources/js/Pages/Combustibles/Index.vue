@@ -63,7 +63,7 @@ const formatDate = (value) => {
         timeZone: 'America/Tegucigalpa',
     }).format(date);
 };
-const fuelLabel = (value) => fuelTypes.find((fuel) => fuel.value === value)?.label || value || 'Combustible';
+const fuelLabel = (value) => fuelTypes.find((fuel) => fuel.value === value)?.label || 'No disponible';
 const cityLabel = (value) => cities.find((city) => city.value === value)?.label || value || '—';
 const canCorrect = (price) => props.correccion_disponible && props.puede_editar
     && price.vigente_desde === props.ultima_vigencia;

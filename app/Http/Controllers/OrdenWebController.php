@@ -21,10 +21,14 @@ class OrdenWebController extends Controller
             'conductor_id' => ['nullable', 'integer'],
             'gasolinera_id' => ['nullable', 'integer'],
             'vehiculo_id' => ['nullable', 'integer'],
+            'buscar' => ['nullable', 'string', 'max:100'],
             'desde' => ['nullable', 'date'],
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ]);
-        $fuelPrices = GeocomApiData::records($api->get('/combustibles')->json());
+        $fuelPrices = array_values(array_filter(
+            GeocomApiData::records($api->get('/combustibles')->json()),
+            fn ($price) => in_array($price['combustible'] ?? '', ['regular', 'super', 'diesel'], true)
+        ));
         $orders = $api->get('/ordenes', [...$filters, 'per_page' => 15])->json();
         $requests = GeocomApiData::records($api->get('/solicitudes', [
             'estado' => 'pendiente',
@@ -47,6 +51,7 @@ class OrdenWebController extends Controller
         $data = $request->validate([
             'solicitud_id' => ['required', 'integer'],
             'gasolinera_id' => ['nullable', 'integer'],
+            'ciudad' => ['required', 'in:tegucigalpa,san_pedro_sula'],
             'horas_vigencia' => ['required', 'integer', 'between:1,3'],
             'detalles' => ['required', 'array', 'min:1', 'max:2'],
             'detalles.*.tipo_destino' => ['required', 'in:vehiculo,mgp'],
