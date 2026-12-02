@@ -76,7 +76,7 @@ watch(currentPath, closeMobileMenu);
                     <img
                         src="/Images/logo-gestcom.png"
                         alt="GESTCOM"
-                        class="h-14 w-14 shrink-0 rounded-xl bg-white object-contain p-1"
+                        class="h-14 w-14 shrink-0 object-contain mix-blend-multiply"
                     >
                     <span class="text-[10px] tracking-wide text-white/50">Gestión institucional</span>
                 </Link>

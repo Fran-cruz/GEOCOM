@@ -26,6 +26,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    ordenesPorSolicitud: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 
 const page = usePage();
@@ -216,6 +220,13 @@ const formatDate = (value) => {
                                             class="rounded-lg bg-[#6042A6] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#342052]"
                                         >
                                             Aprobar y Asignar Orden
+                                        </Link>
+                                        <Link
+                                            v-else-if="ordenesPorSolicitud[solicitud.id]"
+                                            :href="`/ordenes/${ordenesPorSolicitud[solicitud.id]}`"
+                                            class="rounded-lg px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                                        >
+                                            Ver orden #{{ ordenesPorSolicitud[solicitud.id] }}
                                         </Link>
                                         <button
                                             v-if="solicitud.estado === 'pendiente'"

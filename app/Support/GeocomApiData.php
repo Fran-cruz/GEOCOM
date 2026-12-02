@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Carbon;
+use Illuminate\Pagination\LengthAwarePaginator;
+
+class GeocomApiData
+{
+    public static function records($payload): array
+    {
+        if (! is_array($payload)) {
+            return [];
+        }
+
+        $records = $payload['data'] ?? $payload;
+
+        return is_array($records) && array_is_list($records) ? $records : [];
+    }
+
+    public static function paginate($payload, int $perPage = 15): LengthAwarePaginator
+    {
+        $records = self::records($payload);
+        $apiPaginator = is_array($payload) && isset($payload['data']) && is_array($payload['data'])
+            && ! array_is_list($payload);
+        $meta = is_array($payload) ? ($payload['meta'] ?? []) : [];
+        $total = (int) ($meta['total'] ?? (is_array($payload) ? ($payload['total'] ?? count($records)) : count($records)));
+        $perPage = (int) ($meta['per_page'] ?? (is_array($payload) ? ($payload['per_page'] ?? $perPage) : $perPage));
+        $currentPage = (int) ($meta['current_page'] ?? (is_array($payload) ? ($payload['current_page'] ?? request()->integer('page', 1)) : 1));
+        if (! $apiPaginator) {
+            $records = array_slice($records, (max(1, $currentPage) - 1) * max(1, $perPage), max(1, $perPage));
+        }
+
+        return new LengthAwarePaginator(
+            $records,
+            $total,
+            max(1, $perPage),
+            max(1, $currentPage),
+            ['path' => request()->url(), 'query' => request()->query()]
+        );
+    }
+
+    public static function value($payload): array
+    {
+        if (! is_array($payload)) {
+            return [];
+        }
+
+        foreach (['data', 'user', 'usuario', 'combustible', 'orden', 'solicitud'] as $key) {
+            if (isset($payload[$key]) && is_array($payload[$key])) {
+                return $payload[$key];
+            }
+        }
+
+        return $payload;
+    }
+
+    public static function objects(array $records): array
+    {
+        return array_map(fn ($value) => self::objectify($value), $records);
+    }
+
+    private static function objectify($value)
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        if (array_is_list($value)) {
+            return self::objects($value);
+        }
+
+        $object = [];
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $item = self::objectify($item);
+            } elseif (is_string($item) && str_contains($key, 'fecha') && $item !== '') {
+                $item = Carbon::parse($item);
+            }
+            $object[$key] = $item;
+        }
+
+        return (object) $object;
+    }
+}

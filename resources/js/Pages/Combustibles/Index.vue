@@ -7,11 +7,13 @@ import StatusBadge from '@/Components/StatusBadge.vue';
 
 const props = defineProps({
     precios: { type: Object, required: true },
+    precios_vigentes: { type: Array, default: () => [] },
     ultima_vigencia: { type: String, default: null },
     ejecuciones: { type: Array, default: () => [] },
     revisiones: { type: Array, default: () => [] },
     filtros: { type: Object, default: () => ({}) },
     puede_editar: { type: Boolean, default: false },
+    correccion_disponible: { type: Boolean, default: false },
 });
 
 const filters = reactive({
@@ -24,15 +26,12 @@ const fuelTypes = [
     { value: 'regular', label: 'Regular' },
     { value: 'super', label: 'Súper' },
     { value: 'diesel', label: 'Diésel' },
-    { value: 'kerosene', label: 'Keroseno' },
-    { value: 'glp_domestico', label: 'GLP doméstico' },
-    { value: 'glp_vehicular', label: 'GLP vehicular' },
 ];
 const cities = [
     { value: 'tegucigalpa', label: 'Tegucigalpa' },
     { value: 'san_pedro_sula', label: 'San Pedro Sula' },
 ];
-const latestPrices = computed(() => (props.precios.data || [])
+const latestPrices = computed(() => props.precios_vigentes
     .filter((price) => price.vigente_desde === props.ultima_vigencia));
 const correctionCount = computed(() => props.revisiones.length);
 const latestExecution = computed(() => props.ejecuciones[0] || null);
@@ -66,7 +65,8 @@ const formatDate = (value) => {
 };
 const fuelLabel = (value) => fuelTypes.find((fuel) => fuel.value === value)?.label || value || 'Combustible';
 const cityLabel = (value) => cities.find((city) => city.value === value)?.label || value || '—';
-const canCorrect = (price) => props.puede_editar && price.vigente_desde === props.ultima_vigencia;
+const canCorrect = (price) => props.correccion_disponible && props.puede_editar
+    && price.vigente_desde === props.ultima_vigencia;
 
 const openCorrection = (price) => {
     editingPrice.value = price;
@@ -128,6 +128,10 @@ const submitCorrection = () => {
                     <p class="mt-1 text-[10px] text-amber-700">Imágenes pendientes de validación</p>
                 </article>
             </section>
+
+            <div v-if="!correccion_disponible" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+                La API de Railway aún no habilita la corrección manual de tarifas; los precios mostrados son de solo lectura.
+            </div>
 
             <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <article v-for="price in latestPrices" :key="price.id" class="rounded-2xl border border-[#E5E0EB]/80 bg-white p-5 shadow-sm">
@@ -202,7 +206,7 @@ const submitCorrection = () => {
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700">{{ cityLabel(price.ciudad) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-slate-800">{{ fuelLabel(price.combustible) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-right text-xs font-semibold text-slate-800">{{ formatCurrency(price.precio) }}</td>
-                                <td class="whitespace-nowrap px-4 py-3.5 text-right text-xs text-slate-600">{{ Number(price.variacion) > 0 ? '+' : '' }}{{ formatCurrency(price.variacion) }}</td>
+                                <td class="whitespace-nowrap px-4 py-3.5 text-right text-xs text-slate-600">{{ price.variacion == null ? '—' : `${Number(price.variacion) > 0 ? '+' : ''}${formatCurrency(price.variacion)}` }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5">
                                     <p class="text-[10px] text-slate-500">{{ price.fuente || '—' }}</p>
                                     <StatusBadge :status="price.estado" />

@@ -2,70 +2,61 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Combustible;
-use App\Models\Orden;
-use App\Models\Solicitud;
-use App\Services\CombustibleHistoryService;
-use Illuminate\Support\Facades\DB;
+use App\Services\GeocomApiClient;
+use App\Support\GeocomApiData;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
     private const ESTADOS_ORDEN = [
-        'pendiente',
-        'abierta',
-        'abierta_tarde',
-        'completada',
-        'completada_tarde',
-        'vencida',
+        'pendiente', 'abierta', 'abierta_tarde', 'completada',
+        'completada_tarde', 'vencida', 'cancelada',
     ];
 
-    private const ESTADOS_EJECUTADOS = ['completada', 'completada_tarde'];
-
-    public function index(CombustibleHistoryService $historialCombustibles)
+    public function index(GeocomApiClient $api)
     {
-        Orden::marcarVencidas();
+        $fuel = GeocomApiData::records($api->get('/combustibles')->json());
+        $ordersPayload = $api->get('/ordenes', ['per_page' => 100])->json();
+        $orders = GeocomApiData::records($ordersPayload);
+        $pendingPayload = $api->get('/solicitudes', ['estado' => 'pendiente', 'per_page' => 5])->json();
+        $latestOrdersPayload = $api->get('/ordenes', ['per_page' => 5])->json();
+        $reports = $api->get('/reportes/resumen')->json();
+        $summary = GeocomApiData::value($reports);
 
-        $ordenesPorEstado = Orden::query()
-            ->select('estado', DB::raw('COUNT(*) as cantidad'))
-            ->groupBy('estado')
-            ->pluck('cantidad', 'estado')
-            ->map(fn ($cantidad) => (int) $cantidad)
-            ->all();
-        $ordenesPorEstado = array_replace(array_fill_keys(self::ESTADOS_ORDEN, 0), $ordenesPorEstado);
-        $ordenesEjecutadas = array_sum(array_intersect_key(
-            $ordenesPorEstado,
-            array_flip(self::ESTADOS_EJECUTADOS)
-        ));
-        $gastoEjecutado = (float) DB::table('detalle_ordenes')
-            ->join('ordenes', 'ordenes.id', '=', 'detalle_ordenes.orden_id')
-            ->whereIn('ordenes.estado', self::ESTADOS_EJECUTADOS)
-            ->sum('detalle_ordenes.monto');
+        $ordersByState = array_fill_keys(self::ESTADOS_ORDEN, 0);
+        foreach ($orders as $order) {
+            $state = $order['estado'] ?? null;
+            if (isset($ordersByState[$state])) {
+                $ordersByState[$state]++;
+            }
+        }
+
+        $pendingRequests = GeocomApiData::records($pendingPayload);
+        $latestOrders = GeocomApiData::records($latestOrdersPayload);
+        $histories = [];
+        foreach (['san_pedro_sula', 'tegucigalpa'] as $city) {
+            $histories[$city] = $api->get('/combustibles/historial', [
+                'ciudad' => $city,
+                'semanas' => 12,
+            ])->json();
+        }
 
         return Inertia::render('Dashboard/Index', [
-            'solicitudesPendientes' => Solicitud::where('estado', 'pendiente')->count(),
-            'ordenesPorEstado' => $ordenesPorEstado,
-            'ordenesEjecutadas' => $ordenesEjecutadas,
-            'gastoEjecutado' => $gastoEjecutado,
-            'gastoCompletado' => $gastoEjecutado,
-            'preciosVigentes' => Combustible::vigentes()
-                ->whereIn('ciudad', ['san_pedro_sula', 'tegucigalpa'])
-                ->orderBy('ciudad')
-                ->orderBy('combustible')
-                ->get(['ciudad', 'combustible', 'precio', 'variacion', 'vigente_desde']),
-            'historialPrecios' => collect(['san_pedro_sula', 'tegucigalpa'])
-                ->mapWithKeys(fn (string $ciudad) => [
-                    $ciudad => $historialCombustibles->obtener($ciudad, 12),
-                ]),
-            'ultimasSolicitudes' => Solicitud::with(['conductor.usuario:id,name', 'vehiculo'])
-                ->where('estado', 'pendiente')
-                ->latest()
-                ->limit(5)
-                ->get(),
-            'ultimasOrdenes' => Orden::with(['conductor.usuario:id,name', 'gasolinera', 'detalles.vehiculo'])
-                ->latest('fecha_asignacion')
-                ->limit(5)
-                ->get(),
+            'solicitudesPendientes' => (int) ($pendingPayload['total'] ?? count($pendingRequests)),
+            'ordenesPorEstado' => $summary['por_estado'] ?? $ordersByState,
+            'ordenesEjecutadas' => (int) ($summary['ordenes_ejecutadas'] ?? count(array_filter(
+                $orders,
+                fn ($order) => in_array($order['estado'] ?? '', ['completada', 'completada_tarde'], true)
+            ))),
+            'gastoEjecutado' => (float) ($summary['monto_consumido'] ?? $summary['monto_total'] ?? 0),
+            'gastoCompletado' => (float) ($summary['monto_consumido'] ?? $summary['monto_total'] ?? 0),
+            'preciosVigentes' => array_values(array_filter(
+                $fuel,
+                fn ($price) => in_array($price['combustible'] ?? '', ['super', 'regular', 'diesel'], true)
+            )),
+            'historialPrecios' => $histories,
+            'ultimasSolicitudes' => array_slice($pendingRequests, 0, 5),
+            'ultimasOrdenes' => array_slice($latestOrders, 0, 5),
         ]);
     }
 }

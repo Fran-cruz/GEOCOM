@@ -2,61 +2,54 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\ValidatesWebRequests;
-use App\Models\Gasolinera;
+use App\Services\GeocomApiClient;
+use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class GasolineraWebController extends Controller
 {
-    use ValidatesWebRequests;
-
-    public function index()
+    public function index(Request $request, GeocomApiClient $api)
     {
         return Inertia::render('Gasolineras/Index', [
-            'gasolineras' => Gasolinera::orderBy('nombre')->paginate(30),
+            'gasolineras' => GeocomApiData::paginate(
+                $api->get('/gasolineras', ['per_page' => 30])->json(),
+                30
+            ),
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, GeocomApiClient $api)
     {
-        $datos = $this->validateWeb($request, [
+        $data = $request->validate([
             'nombre' => ['required', 'string', 'max:100'],
             'direccion' => ['nullable', 'string', 'max:255'],
-            'codigo_qr' => ['required', 'string', 'max:100', 'unique:gasolineras,codigo_qr'],
-        ], [
-            'nombre.required' => 'El nombre es obligatorio.',
-            'codigo_qr.required' => 'El código QR es obligatorio.',
-            'codigo_qr.unique' => 'El código QR ya está registrado.',
+            'codigo_qr' => ['nullable', 'string', 'max:100'],
+            'requiere_qr' => ['sometimes', 'boolean'],
         ]);
+        $api->post('/gasolineras', $data);
 
-        Gasolinera::create($datos);
-
-        return back()->with('success', 'La gasolinera fue creada correctamente.');
+        return back()->with('success', 'La gasolinera fue creada en GEOCOM.');
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $id, GeocomApiClient $api)
     {
-        $gasolinera = Gasolinera::findOrFail($id);
-        $datos = $this->validateWeb($request, [
+        $data = $request->validate([
             'nombre' => ['sometimes', 'required', 'string', 'max:100'],
             'direccion' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'codigo_qr' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('gasolineras', 'codigo_qr')->ignore($gasolinera->id)],
+            'codigo_qr' => ['sometimes', 'nullable', 'string', 'max:100'],
             'activo' => ['sometimes', 'boolean'],
-        ], [
-            'codigo_qr.unique' => 'El código QR ya está registrado.',
+            'requiere_qr' => ['sometimes', 'boolean'],
         ]);
+        $api->put("/gasolineras/{$id}", $data);
 
-        $gasolinera->update($datos);
-
-        return back()->with('success', 'La gasolinera fue actualizada correctamente.');
+        return back()->with('success', 'La gasolinera fue actualizada en GEOCOM.');
     }
 
-    public function destroy(string $id)
+    public function destroy(string $id, GeocomApiClient $api)
     {
-        Gasolinera::findOrFail($id)->update(['activo' => false]);
+        $api->delete("/gasolineras/{$id}");
 
-        return back()->with('success', 'La gasolinera fue desactivada.');
+        return back()->with('success', 'La gasolinera fue desactivada en GEOCOM.');
     }
 }

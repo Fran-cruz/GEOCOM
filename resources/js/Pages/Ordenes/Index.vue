@@ -31,6 +31,7 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    preciosVigentes: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -50,6 +51,7 @@ const filterStates = [
     { value: 'abierta', label: 'Abierta' },
     { value: 'completada', label: 'Completada' },
     { value: 'vencida', label: 'Vencida' },
+    { value: 'cancelada', label: 'Cancelada' },
     { value: 'abierta_tarde', label: 'Abierta Tarde' },
     { value: 'completada_tarde', label: 'Completada Tarde' },
 ];
@@ -110,6 +112,7 @@ const requestedSolicitudId = new URLSearchParams(page.url.split('?')[1] || '').g
 const form = useForm({
     solicitud_id: requestedSolicitudId,
     gasolinera_id: '',
+    ciudad: 'tegucigalpa',
     horas_vigencia: 1,
     detalles: [],
 });
@@ -128,6 +131,44 @@ onBeforeUnmount(clearEstimates);
 
 const solicitudSeleccionada = computed(() => props.solicitudesPendientes
     .find((solicitud) => String(solicitud.id) === String(form.solicitud_id)));
+const selectedVehicle = (detail) => props.vehiculos.find(
+    (vehicle) => String(vehicle.id) === String(detail.vehiculo_id),
+);
+const readinessErrors = computed(() => {
+    const errors = [];
+    const assignedDriver = solicitudSeleccionada.value?.conductor;
+    if (!assignedDriver || assignedDriver.activo !== true) {
+        errors.push(assignedDriver
+            ? (assignedDriver.activo === false
+                ? 'El conductor de la solicitud está inactivo.'
+                : 'No se pudo confirmar que el conductor esté activo.')
+            : 'No se pudo verificar el estado del conductor de la solicitud.');
+    }
+
+    form.detalles.forEach((detail, index) => {
+        if (detail.tipo_destino !== 'vehiculo') return;
+        const vehicle = selectedVehicle(detail);
+        if (!vehicle) {
+            errors.push(`Selecciona un vehículo activo para la línea ${index + 1}.`);
+        } else if (vehicle.activo === false) {
+            errors.push(`El vehículo ${vehicle.placa} está inactivo.`);
+        } else if (!Number(vehicle.rendimiento_km_litro)) {
+            errors.push(`El vehículo ${vehicle.placa} no tiene rendimiento configurado.`);
+        }
+
+        if (detail.monto && !estimates[index]?.data) {
+            errors.push(estimates[index]?.error || `Espera la estimación de precio vigente de la línea ${index + 1}.`);
+        }
+    });
+
+    form.detalles.forEach((detail, index) => {
+        if (detail.tipo_destino === 'mgp' && detail.monto && !estimates[index]?.data) {
+            errors.push(estimates[index]?.error || `Espera la estimación de precio vigente de la línea ${index + 1}.`);
+        }
+    });
+
+    return [...new Set(errors)];
+});
 
 const getSolicitudDestinoTipos = (solicitud) => {
     if (!solicitud) return [];
@@ -158,6 +199,7 @@ const openForm = () => {
         ? requestedSolicitudId
         : '';
     form.gasolinera_id = '';
+    form.ciudad = 'tegucigalpa';
     form.horas_vigencia = 1;
     cargarSolicitud();
     formVisible.value = true;
@@ -217,6 +259,7 @@ const estimateLine = (index) => {
         estimates[index] = { data: null, loading: true, error: '' };
         const payload = {
             monto,
+            ciudad: form.ciudad,
             ...(detalle.tipo_destino === 'vehiculo'
                 ? { vehiculo_id: detalle.vehiculo_id }
                 : { tipo_combustible: 'gasolina' }),
@@ -239,6 +282,11 @@ const estimateLine = (index) => {
 };
 
 const submitForm = () => {
+    if (readinessErrors.value.length) {
+        form.setError('readiness', readinessErrors.value.join(' '));
+        return;
+    }
+    form.clearErrors('readiness');
     form.post('/ordenes', {
         preserveScroll: true,
         onSuccess: closeForm,
@@ -360,6 +408,7 @@ onMounted(() => {
                         <thead class="bg-[#FAF9FC]">
                             <tr>
                                 <th scope="col" class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">N.° de Orden</th>
+                                <th scope="col" class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Solicitud</th>
                                 <th scope="col" class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Conductor</th>
                                 <th scope="col" class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Vehículo / MGP</th>
                                 <th scope="col" class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Gasolinera</th>
@@ -373,6 +422,9 @@ onMounted(() => {
                             <tr v-for="orden in ordenesVisibles" :key="orden.id" class="transition hover:bg-[#FAF9FC]">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-bold text-[#6042A6]">
                                     {{ orden.numero_orden || `Orden #${orden.id}` }}
+                                </td>
+                                <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">
+                                    {{ orden.solicitud_id ? `Solicitud #${orden.solicitud_id}` : '—' }}
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#24212D]">{{ conductorNombre(orden) }}</td>
                                 <td class="max-w-56 px-5 py-4 text-sm text-[#706A7A]">{{ ordenDestino(orden) }}</td>
@@ -390,7 +442,7 @@ onMounted(() => {
                                 </td>
                             </tr>
                             <tr v-if="!ordenesVisibles.length">
-                                <td colspan="8" class="px-5 py-12 text-center">
+                                <td colspan="9" class="px-5 py-12 text-center">
                                     <p class="text-sm font-semibold text-[#24212D]">No hay órdenes para mostrar</p>
                                     <p class="mt-1 text-xs text-[#706A7A]">Ajusta los filtros o vuelve a consultar más tarde.</p>
                                 </td>
@@ -459,6 +511,18 @@ onMounted(() => {
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
+                            <label for="orden-ciudad" class="mb-1.5 block text-sm font-semibold text-[#24212D]">Ciudad de la tarifa</label>
+                            <select
+                                id="orden-ciudad"
+                                v-model="form.ciudad"
+                                class="w-full rounded-xl border border-[#E5E0EB] bg-white px-3.5 py-3 text-sm text-[#24212D]"
+                                @change="form.detalles.forEach((detail, index) => detail.monto && estimateLine(index))"
+                            >
+                                <option value="tegucigalpa">Tegucigalpa</option>
+                                <option value="san_pedro_sula">San Pedro Sula</option>
+                            </select>
+                        </div>
+                        <div>
                             <label for="orden-gasolinera" class="mb-1.5 block text-sm font-semibold text-[#24212D]">Gasolinera</label>
                             <select
                                 id="orden-gasolinera"
@@ -488,6 +552,13 @@ onMounted(() => {
                     </div>
 
                     <div class="space-y-3">
+                        <div v-if="readinessErrors.length" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900" role="status">
+                            <p class="font-bold">Revisa antes de emitir</p>
+                            <ul class="mt-1 list-inside list-disc">
+                                <li v-for="error in readinessErrors" :key="error">{{ error }}</li>
+                            </ul>
+                        </div>
+                        <p v-if="form.errors.readiness" class="text-xs text-rose-700" role="alert">{{ form.errors.readiness }}</p>
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="text-sm font-bold text-[#24212D]">Líneas de combustible autorizadas</h3>
                             <button
@@ -596,7 +667,7 @@ onMounted(() => {
                         </button>
                         <button
                             type="submit"
-                            :disabled="form.processing || !canOperate || !solicitudesPendientes.length"
+                            :disabled="form.processing || !canOperate || !solicitudesPendientes.length || readinessErrors.length > 0"
                             class="rounded-xl bg-[#6042A6] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#342052] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {{ form.processing ? 'Emitiendo...' : 'Emitir Orden' }}

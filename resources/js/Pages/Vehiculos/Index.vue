@@ -1,17 +1,35 @@
 <script setup>
-import { useForm, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { useForm, router, usePage } from '@inertiajs/vue3';
+import { reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
+import { hideBrokenImage, mediaUrl } from '@/utils/mediaUrl';
 
-defineProps({
+const props = defineProps({
     vehiculos: {
         type: Object,
         required: true,
     },
+    filtros: { type: Object, default: () => ({}) },
 });
 
+const page = usePage();
+const filters = reactive({
+    buscar: props.filtros.buscar || '',
+    tipo_combustible: props.filtros.tipo_combustible || '',
+    activo: props.filtros.activo ?? '',
+});
+let filterTimer;
+watch(filters, (values) => {
+    window.clearTimeout(filterTimer);
+    filterTimer = window.setTimeout(() => {
+        const query = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ''));
+        router.get('/vehiculos', query, { preserveState: true, preserveScroll: true, replace: true });
+    }, 250);
+});
+
+const photoUrl = (path) => mediaUrl(path, page.props.server_url);
 const formVisible = ref(false);
 const editingVehiculo = ref(null);
 const form = useForm({
@@ -91,6 +109,26 @@ const deleteVehiculo = (vehiculo) => {
                     Nuevo vehículo
                 </button>
             </header>
+
+            <section class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3" aria-label="Filtros de vehículos">
+                <label class="text-xs font-semibold text-slate-600">Buscar placa, marca o modelo
+                    <input v-model="filters.buscar" type="search" maxlength="100" placeholder="Ej. ABC-123" class="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-amber-500">
+                </label>
+                <label class="text-xs font-semibold text-slate-600">Combustible
+                    <select v-model="filters.tipo_combustible" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900">
+                        <option value="">Todos</option>
+                        <option value="gasolina">Gasolina</option>
+                        <option value="diesel">Diésel</option>
+                    </select>
+                </label>
+                <label class="text-xs font-semibold text-slate-600">Estado
+                    <select v-model="filters.activo" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900">
+                        <option value="">Todos</option>
+                        <option value="1">Activos</option>
+                        <option value="0">Inactivos</option>
+                    </select>
+                </label>
+            </section>
 
             <section
                 v-if="$page.props.can_operate && formVisible"
@@ -217,6 +255,7 @@ const deleteVehiculo = (vehiculo) => {
                     <table class="min-w-full divide-y divide-slate-200">
                         <thead class="bg-slate-50">
                             <tr>
+                                <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Foto</th>
                                 <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Placa</th>
                                 <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Marca</th>
                                 <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Modelo</th>
@@ -229,6 +268,18 @@ const deleteVehiculo = (vehiculo) => {
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <tr v-for="vehiculo in vehiculos.data" :key="vehiculo.id" class="hover:bg-slate-50">
+                                <td class="px-5 py-3">
+                                    <div class="relative grid h-12 w-16 place-items-center overflow-hidden rounded-lg bg-slate-100 text-[10px] font-medium text-slate-400">
+                                        <span aria-hidden="true">Sin foto</span>
+                                        <img
+                                            v-if="vehiculo.foto_ruta"
+                                            :src="photoUrl(vehiculo.foto_ruta)"
+                                            :alt="`Foto de ${vehiculo.placa}`"
+                                            class="absolute inset-0 h-full w-full object-cover"
+                                            @error="hideBrokenImage"
+                                        >
+                                    </div>
+                                </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-900">{{ vehiculo.placa }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ vehiculo.marca }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ vehiculo.modelo }}</td>
@@ -262,7 +313,7 @@ const deleteVehiculo = (vehiculo) => {
                                 </td>
                             </tr>
                             <tr v-if="vehiculos.data.length === 0">
-                                <td :colspan="$page.props.can_operate ? 8 : 7" class="px-5 py-10 text-center text-sm text-slate-500">
+                                <td :colspan="$page.props.can_operate ? 9 : 8" class="px-5 py-10 text-center text-sm text-slate-500">
                                     No hay vehículos registrados.
                                 </td>
                             </tr>

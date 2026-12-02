@@ -2,82 +2,75 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Auditoria;
-use App\Models\Combustible;
-use App\Models\ScraperEjecucion;
-use App\Models\ScraperImagen;
+use App\Services\GeocomApiClient;
+use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class CombustibleWebController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, GeocomApiClient $api)
     {
-        $filtros = $request->validate([
+        $filters = $request->validate([
             'ciudad' => ['nullable', 'in:tegucigalpa,san_pedro_sula'],
-            'combustible' => ['nullable', 'in:regular,super,diesel,kerosene,glp_domestico,glp_vehicular'],
+            'combustible' => ['nullable', 'in:regular,super,diesel'],
         ]);
-        $ultimaVigencia = Combustible::max('vigente_desde');
+        $currentPrices = GeocomApiData::records($api->get('/combustibles', array_filter([
+            'ciudad' => $filters['ciudad'] ?? null,
+        ]))->json());
+        $currentPrices = array_values(array_filter($currentPrices, fn ($price) => in_array(
+            $price['combustible'] ?? '',
+            ['super', 'regular', 'diesel'],
+            true
+        )));
+        $histories = [];
+        foreach (['san_pedro_sula', 'tegucigalpa'] as $city) {
+            $histories[$city] = $api->get('/combustibles/historial', [
+                'ciudad' => $city,
+                'semanas' => 12,
+            ])->json();
+        }
+        $historyRows = collect($histories)->flatMap(function ($history, $city) {
+            return collect($history['semanas'] ?? [])->flatMap(function ($week) use ($city) {
+                return collect(['super', 'regular', 'diesel'])
+                    ->filter(fn ($fuel) => isset($week[$fuel]))
+                    ->map(fn ($fuel) => [
+                        'id' => $city.'-'.$week['vigente_desde'].'-'.$fuel,
+                        'ciudad' => $city,
+                        'combustible' => $fuel,
+                        'precio' => $week[$fuel],
+                        'variacion' => null,
+                        'fuente' => 'Railway',
+                        'estado' => 'vigente',
+                        'vigente_desde' => $week['vigente_desde'],
+                    ]);
+            });
+        })->filter(fn ($price) => (! isset($filters['combustible']) || $price['combustible'] === $filters['combustible'])
+                && (! isset($filters['ciudad']) || $price['ciudad'] === $filters['ciudad']))
+            ->sortByDesc('vigente_desde')
+            ->values()
+            ->all();
 
         return Inertia::render('Combustibles/Index', [
-            'precios' => Combustible::query()
-                ->when($filtros['ciudad'] ?? null, fn ($query, $ciudad) => $query->where('ciudad', $ciudad))
-                ->when($filtros['combustible'] ?? null, fn ($query, $combustible) => $query->where('combustible', $combustible))
-                ->orderByDesc('vigente_desde')
-                ->orderBy('ciudad')
-                ->orderBy('combustible')
-                ->paginate(30)
-                ->withQueryString()
-                ->through(fn (Combustible $precio) => [
-                    ...$precio->toArray(),
-                    'vigente_desde' => $precio->vigente_desde?->toDateString(),
-                ]),
-            'ultima_vigencia' => $ultimaVigencia ? Carbon::parse($ultimaVigencia)->toDateString() : null,
-            'ejecuciones' => ScraperEjecucion::orderByDesc('id')->limit(20)->get(),
-            'revisiones' => ScraperImagen::where('estado', 'revision')
-                ->orderByDesc('procesada_en')
-                ->limit(30)
-                ->get(),
-            'filtros' => $filtros,
-            'puede_editar' => $request->user()->can('admin'),
+            'precios' => GeocomApiData::paginate($historyRows, 30),
+            'precios_vigentes' => $currentPrices,
+            'ultima_vigencia' => collect($currentPrices)->max('vigente_desde'),
+            'historial' => $histories,
+            'ejecuciones' => [],
+            'revisiones' => [],
+            'filtros' => $filters,
+            'puede_editar' => false,
+            'correccion_disponible' => false,
         ]);
     }
 
     public function actualizar(Request $request, string $id)
     {
-        $datos = $request->validate([
+        $request->validate([
             'precio' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
             'motivo' => ['required', 'string', 'min:3', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($request, $id, $datos) {
-            $precio = Combustible::whereKey($id)->lockForUpdate()->firstOrFail();
-            $ultimaVigencia = Combustible::max('vigente_desde');
-            abort_unless(
-                $precio->vigente_desde?->toDateString() === Carbon::parse($ultimaVigencia)->toDateString(),
-                422,
-                'Solo se puede corregir manualmente la tarifa de vigencia más reciente.'
-            );
-
-            $anteriores = $precio->only(['precio', 'fuente', 'estado']);
-            $precio->update([
-                'precio' => $datos['precio'],
-                'fuente' => 'manual',
-                'estado' => 'corregido_manual',
-            ]);
-            Auditoria::registrar(
-                $request,
-                'combustible.corregir_tarifa',
-                'combustible',
-                (int) $precio->id,
-                $anteriores,
-                $precio->only(['precio', 'fuente', 'estado']),
-                trim($datos['motivo'])
-            );
-        });
-
-        return back()->with('success', 'La tarifa vigente fue corregida y auditada.');
+        return back()->with('error', 'Railway todavía no publica un endpoint para corregir tarifas. No se modificó ningún dato.');
     }
 }

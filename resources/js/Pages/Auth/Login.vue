@@ -10,8 +10,12 @@ const form = useForm({
 });
 
 const alertMessage = computed(
-    () => page.props.flash?.error || page.props.flash?.status || '',
+    () => form.errors.email || form.errors.api || page.props.flash?.error
+        || page.props.flash?.success || page.props.flash?.status || '',
 );
+const alertSuccess = computed(() => Boolean(
+    page.props.flash?.success && !form.errors.email && !form.errors.api,
+));
 
 function submit() {
     form.post('/login', {
@@ -80,7 +84,12 @@ function submit() {
                         <p>Ingresa tus credenciales para continuar al portal.</p>
                     </div>
 
-                    <div v-if="alertMessage" class="session-alert" role="status">
+                    <div
+                        v-if="alertMessage"
+                        class="session-alert"
+                        :class="{ 'session-alert--success': alertSuccess }"
+                        :role="alertSuccess ? 'status' : 'alert'"
+                    >
                         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                             <circle cx="10" cy="10" r="7.5" stroke="currentColor" />
                             <path
@@ -281,7 +290,7 @@ function submit() {
     min-height: 100vh;
     align-items: center;
     justify-content: center;
-    padding: 48px 24px;
+    padding: 56px 32px;
     background:
         radial-gradient(ellipse at 12% 8%, rgba(96, 66, 166, 0.045), transparent 34%),
         var(--fondo);
@@ -291,8 +300,8 @@ function submit() {
 
 .login-shell {
     display: grid;
-    width: min(1080px, 100%);
-    min-height: 650px;
+    width: min(1240px, 100%);
+    min-height: 760px;
     grid-template-columns: 0.94fr 1.06fr;
     overflow: hidden;
     border: 1px solid var(--borde);
@@ -304,7 +313,7 @@ function submit() {
 .brand-panel {
     position: relative;
     display: flex;
-    min-height: 650px;
+    min-height: 760px;
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
@@ -391,7 +400,7 @@ function submit() {
 
 .brand-panel__message h1 {
     margin: 24px 0 16px;
-    font-size: clamp(32px, 3.6vw, 43px);
+    font-size: clamp(38px, 4vw, 50px);
     font-weight: 650;
     letter-spacing: -0.045em;
     line-height: 1.13;
@@ -401,7 +410,7 @@ function submit() {
     max-width: 350px;
     margin: 0;
     color: rgba(255, 255, 255, 0.7);
-    font-size: 14px;
+    font-size: 16px;
     line-height: 1.8;
 }
 
@@ -450,7 +459,7 @@ function submit() {
 
 .form-panel__inner {
     width: 100%;
-    max-width: 390px;
+    max-width: 440px;
     margin: auto;
 }
 
@@ -462,10 +471,8 @@ function submit() {
 
 .login-brand__logo {
     display: block;
-    width: 116px;
-    height: 116px;
-    border-radius: 12px;
-    background: var(--blanco);
+    width: 160px;
+    height: 112px;
     object-fit: contain;
 }
 
@@ -483,7 +490,7 @@ function submit() {
 .form-heading h2 {
     margin: 19px 0 8px;
     color: var(--texto_principal);
-    font-size: 30px;
+    font-size: 36px;
     font-weight: 700;
     letter-spacing: -0.04em;
     line-height: 1.2;
@@ -492,7 +499,7 @@ function submit() {
 .form-heading p {
     margin: 0;
     color: var(--texto_secundario);
-    font-size: 13px;
+    font-size: 15px;
     line-height: 1.65;
 }
 
@@ -508,6 +515,16 @@ function submit() {
     color: var(--advertencia_texto);
 }
 
+.session-alert--success {
+    border-color: #a7f3d0;
+    background: #ecfdf5;
+    color: #065f46;
+}
+
+.session-alert--success p {
+    color: #047857;
+}
+
 .session-alert svg {
     width: 17px;
     height: 17px;
@@ -518,14 +535,14 @@ function submit() {
 .session-alert p {
     margin: 0;
     color: var(--advertencia_texto_secundario);
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.55;
 }
 
 .login-form {
     display: flex;
     flex-direction: column;
-    gap: 21px;
+    gap: 24px;
 }
 
 .field-group {
@@ -536,13 +553,13 @@ function submit() {
 
 .field-group > label {
     color: var(--texto_principal);
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 650;
 }
 
 .input-wrap {
     display: flex;
-    min-height: 49px;
+    min-height: 58px;
     align-items: center;
     gap: 11px;
     padding: 0 14px;
@@ -583,7 +600,7 @@ function submit() {
     background: transparent;
     color: var(--texto_principal);
     font: inherit;
-    font-size: 12px;
+    font-size: 15px;
 }
 
 .input-wrap input::placeholder {
@@ -615,7 +632,7 @@ function submit() {
     gap: 9px;
     color: var(--texto_secundario);
     cursor: pointer;
-    font-size: 11px;
+    font-size: 13px;
     user-select: none;
 }
 
@@ -664,7 +681,7 @@ function submit() {
 
 .submit-button {
     display: flex;
-    min-height: 50px;
+    min-height: 58px;
     align-items: center;
     justify-content: center;
     gap: 10px;
@@ -676,7 +693,7 @@ function submit() {
     color: var(--blanco);
     cursor: pointer;
     font: inherit;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 650;
     transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
@@ -730,7 +747,7 @@ function submit() {
     gap: 9px;
     padding-top: 34px;
     color: var(--texto_secundario);
-    font-size: 9px;
+    font-size: 11px;
 }
 
 .form-panel__footer-dot {
@@ -786,8 +803,8 @@ function submit() {
     }
 
     .login-brand__logo {
-        width: 96px;
-        height: 96px;
+        width: 132px;
+        height: 92px;
     }
 
     .form-panel__footer {

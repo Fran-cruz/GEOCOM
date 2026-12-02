@@ -8,11 +8,15 @@ import StatusBadge from '@/Components/StatusBadge.vue';
 const props = defineProps({
     registros: { type: Object, required: true },
     filtros: { type: Object, default: () => ({}) },
+    api_disponible: { type: Boolean, default: false },
 });
 
 const page = usePage();
 const permittedRoles = ['admin', 'supervisor'];
-const canViewAudit = computed(() => permittedRoles.includes(page.props.auth?.user?.rol));
+const canViewAudit = computed(() => {
+    const roles = page.props.auth?.user?.roles || [page.props.auth?.user?.rol];
+    return roles.some((role) => permittedRoles.includes(typeof role === 'string' ? role : role?.nombre));
+});
 const readQuery = (key) => new URLSearchParams(page.url.split('?')[1] || '').get(key) || '';
 const filters = reactive({
     actor: readQuery('actor'),
@@ -84,6 +88,10 @@ const formatJson = (value) => value ? JSON.stringify(value, null, 2) : 'Sin camb
                 <h1 class="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Auditoría del sistema</h1>
                 <p class="mt-1.5 text-sm text-slate-500">Registro de solo lectura de cambios y operaciones críticas.</p>
             </header>
+
+            <div v-if="!api_disponible" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+                La API de Railway aún no publica auditoría. Esta vista no consulta registros locales.
+            </div>
 
             <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-3">

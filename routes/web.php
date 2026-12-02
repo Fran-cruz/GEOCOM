@@ -67,6 +67,7 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
 
         Route::post('/vehiculos', [VehiculoWebController::class, 'store'])->name('web.vehiculos.store');
         Route::put('/vehiculos/{id}', [VehiculoWebController::class, 'update'])->name('web.vehiculos.update');
+        Route::post('/vehiculos/{id}/foto', [VehiculoWebController::class, 'subirFoto'])->name('web.vehiculos.foto');
         Route::delete('/vehiculos/{id}', [VehiculoWebController::class, 'destroy'])->name('web.vehiculos.destroy');
 
         Route::post('/gasolineras', [GasolineraWebController::class, 'store'])->name('web.gasolineras.store');

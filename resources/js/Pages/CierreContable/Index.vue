@@ -11,6 +11,7 @@ const props = defineProps({
     resumen: { type: Object, default: () => ({}) },
     puede_cerrar: { type: Boolean, default: false },
     puede_reabrir: { type: Boolean, default: false },
+    api_disponible: { type: Boolean, default: false },
 });
 
 const page = usePage();
@@ -145,6 +146,10 @@ const submitReopen = () => {
                 <h1 class="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Cierre contable</h1>
                 <p class="mt-1.5 text-sm text-slate-500">Verifica facturas y evidencias antes de cerrar cada detalle completado.</p>
             </header>
+
+            <div v-if="!api_disponible" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+                Railway aún no publica endpoints de cierre contable. No se cargarán ni modificarán datos locales.
+            </div>
 
             <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">

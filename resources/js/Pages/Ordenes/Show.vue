@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
+import { hideBrokenImage, mediaUrl } from '@/utils/mediaUrl';
 
 const props = defineProps({
     orden: {
@@ -12,6 +13,7 @@ const props = defineProps({
 });
 
 const page = usePage();
+const imageUrl = (path) => mediaUrl(path, page.props.server_url);
 const canOperate = computed(() => Boolean(page.props.auth?.can_operate ?? page.props.can_operate));
 const enlargedEvidence = ref(null);
 const rehabilitationModalOpen = ref(false);
@@ -102,6 +104,10 @@ const combustibleLabel = (detalle) => ({
     diesel: 'Diésel',
     gasolina: 'Gasolina',
 }[detalle.combustible_precio || detalle.tipo_combustible] || detalle.combustible_precio || detalle.tipo_combustible || 'Combustible');
+const stopBrokenImage = (event) => {
+    hideBrokenImage(event);
+    if (enlargedEvidence.value) enlargedEvidence.value = null;
+};
 
 const formatNumber = (value) => value == null
     ? '—'
@@ -282,12 +288,16 @@ const formatNumber = (value) => value == null
                                 :aria-label="`Ampliar evidencia: ${evidenciaLabel(evidencia.tipo)}`"
                                 @click="enlargedEvidence = evidencia"
                             >
-                                <img
-                                    :src="`/evidencias/${evidencia.id}`"
-                                    :alt="`Evidencia fotográfica: ${evidenciaLabel(evidencia.tipo)}`"
-                                    class="aspect-square w-full object-cover transition duration-200 group-hover:scale-[1.02]"
-                                    loading="lazy"
-                                >
+                                <span class="relative grid aspect-square place-items-center bg-slate-100 px-4 text-center text-xs text-slate-500">
+                                    Vista previa no disponible
+                                    <img
+                                        :src="evidencia.url || imageUrl(evidencia.ruta)"
+                                        :alt="`Evidencia fotográfica: ${evidenciaLabel(evidencia.tipo)}`"
+                                        class="absolute inset-0 h-full w-full object-cover transition duration-200 group-hover:scale-[1.02]"
+                                        loading="lazy"
+                                        @error="hideBrokenImage"
+                                    >
+                                </span>
                                 <span class="block px-3 py-2 text-xs font-semibold capitalize text-[#24212D]">{{ evidenciaLabel(evidencia.tipo) }}</span>
                             </button>
                         </div>
@@ -315,9 +325,10 @@ const formatNumber = (value) => value == null
                 Cerrar
             </button>
             <img
-                :src="`/evidencias/${enlargedEvidence.id}`"
+                :src="enlargedEvidence.url || imageUrl(enlargedEvidence.ruta)"
                 :alt="`Evidencia fotográfica: ${evidenciaLabel(enlargedEvidence.tipo)}`"
                 class="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
+                @error="stopBrokenImage"
                 @click.stop
             >
         </div>

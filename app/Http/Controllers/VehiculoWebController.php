@@ -2,75 +2,90 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\ValidatesWebRequests;
-use App\Models\Vehiculo;
+use App\Services\GeocomApiClient;
+use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class VehiculoWebController extends Controller
 {
-    use ValidatesWebRequests;
-
-    public function index()
+    public function index(Request $request, GeocomApiClient $api)
     {
+        $filters = $request->validate([
+            'buscar' => ['nullable', 'string', 'max:100'],
+            'tipo_combustible' => ['nullable', 'in:diesel,gasolina'],
+            'activo' => ['nullable', 'in:1,0'],
+        ]);
+        $payload = $api->get('/vehiculos', [
+            ...$filters,
+            'per_page' => 100,
+        ])->json();
+        $vehicles = GeocomApiData::records($payload);
+        $vehicles = array_values(array_filter($vehicles, function ($vehicle) use ($filters) {
+            $term = mb_strtolower($filters['buscar'] ?? '');
+            $matchesText = $term === '' || str_contains(mb_strtolower(implode(' ', [
+                $vehicle['placa'] ?? '',
+                $vehicle['marca'] ?? '',
+                $vehicle['modelo'] ?? '',
+            ])), $term);
+            $matchesFuel = ! isset($filters['tipo_combustible'])
+                || ($vehicle['tipo_combustible'] ?? '') === $filters['tipo_combustible'];
+            $matchesActive = ! isset($filters['activo'])
+                || (bool) ($vehicle['activo'] ?? false) === ($filters['activo'] === '1');
+
+            return $matchesText && $matchesFuel && $matchesActive;
+        }));
+
         return Inertia::render('Vehiculos/Index', [
-            'vehiculos' => Vehiculo::orderBy('placa')->paginate(30),
+            'vehiculos' => GeocomApiData::paginate($vehicles, 30),
+            'filtros' => $filters,
+            'server_filtering' => true,
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, GeocomApiClient $api)
     {
-        $datos = $this->validateWeb($request, [
-            'placa' => ['required', 'string', 'max:15', 'unique:vehiculos,placa'],
+        $data = $request->validate([
+            'placa' => ['required', 'string', 'max:15'],
             'marca' => ['required', 'string', 'max:50'],
             'modelo' => ['required', 'string', 'max:80'],
             'anio' => ['nullable', 'integer', 'between:1980,2100'],
             'tipo_combustible' => ['sometimes', 'in:diesel,gasolina'],
             'rendimiento_km_litro' => ['required', 'numeric', 'between:0.01,99.99'],
-        ], [
-            'placa.required' => 'La placa es obligatoria.',
-            'placa.unique' => 'La placa ya está registrada.',
-            'marca.required' => 'La marca es obligatoria.',
-            'modelo.required' => 'El modelo es obligatorio.',
-            'anio.between' => 'El año debe estar entre 1980 y 2100.',
-            'tipo_combustible.in' => 'El combustible debe ser diésel o gasolina.',
-            'rendimiento_km_litro.required' => 'El rendimiento del vehículo es obligatorio.',
-            'rendimiento_km_litro.between' => 'El rendimiento debe estar entre 0.01 y 99.99 km/litro.',
         ]);
+        $api->post('/vehiculos', $data);
 
-        Vehiculo::create($datos);
-
-        return back()->with('success', 'El vehículo fue creado correctamente.');
+        return back()->with('success', 'El vehículo fue creado en GEOCOM.');
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $id, GeocomApiClient $api)
     {
-        $vehiculo = Vehiculo::findOrFail($id);
-        $datos = $this->validateWeb($request, [
-            'placa' => ['sometimes', 'required', 'string', 'max:15', Rule::unique('vehiculos', 'placa')->ignore($vehiculo->id)],
+        $data = $request->validate([
+            'placa' => ['sometimes', 'required', 'string', 'max:15'],
             'marca' => ['sometimes', 'required', 'string', 'max:50'],
             'modelo' => ['sometimes', 'required', 'string', 'max:80'],
             'anio' => ['nullable', 'integer', 'between:1980,2100'],
             'tipo_combustible' => ['sometimes', 'in:diesel,gasolina'],
             'rendimiento_km_litro' => ['sometimes', 'numeric', 'between:0.01,99.99'],
             'activo' => ['sometimes', 'boolean'],
-        ], [
-            'placa.unique' => 'La placa ya está registrada.',
-            'anio.between' => 'El año debe estar entre 1980 y 2100.',
-            'tipo_combustible.in' => 'El combustible debe ser diésel o gasolina.',
-            'rendimiento_km_litro.between' => 'El rendimiento debe estar entre 0.01 y 99.99 km/litro.',
         ]);
+        $api->put("/vehiculos/{$id}", $data);
 
-        $vehiculo->update($datos);
-
-        return back()->with('success', 'El vehículo fue actualizado correctamente.');
+        return back()->with('success', 'El vehículo fue actualizado en GEOCOM.');
     }
 
-    public function destroy(string $id)
+    public function destroy(string $id, GeocomApiClient $api)
     {
-        Vehiculo::findOrFail($id)->update(['activo' => false]);
+        $api->delete("/vehiculos/{$id}");
 
-        return back()->with('success', 'El vehículo fue desactivado.');
+        return back()->with('success', 'El vehículo fue desactivado en GEOCOM.');
+    }
+
+    public function subirFoto(Request $request, string $id, GeocomApiClient $api)
+    {
+        $request->validate(['foto' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120']]);
+        $api->post("/vehiculos/{$id}/foto", ['foto' => $request->file('foto')], true);
+
+        return back()->with('success', 'La fotografía del vehículo se subió a GEOCOM.');
     }
 }
