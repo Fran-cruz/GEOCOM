@@ -1,17 +1,22 @@
 <script setup>
 import { useForm, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 
-defineProps({
+const props = defineProps({
     conductores: {
         type: Object,
         required: true,
     },
 });
 
+const filters = reactive({
+    buscar: '',
+    cargo: '',
+    estado: '',
+});
 const formVisible = ref(false);
 const editingConductor = ref(null);
 const form = useForm({
@@ -21,6 +26,48 @@ const form = useForm({
     telefono: '',
     cargo: '',
 });
+
+const cargoOptions = computed(() => {
+    const cargos = [
+        'tecnico',
+        'tecnico_jefe_cuadrilla',
+        ...(props.conductores.data || []).map((conductor) => conductor.cargo),
+    ];
+
+    return [...new Set(cargos.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+});
+
+const filteredConductores = computed(() => {
+    const search = filters.buscar.trim().toLocaleLowerCase();
+
+    return (props.conductores.data || []).filter((conductor) => {
+        const searchableText = [
+            conductor.usuario?.name,
+            conductor.usuario?.email,
+            conductor.telefono,
+        ].filter(Boolean).join(' ').toLocaleLowerCase();
+        const matchesSearch = !search || searchableText.includes(search);
+        const matchesCargo = !filters.cargo || conductor.cargo === filters.cargo;
+        const isActive = [true, 1, '1', 'true'].includes(conductor.activo);
+        const matchesStatus = !filters.estado
+            || (filters.estado === 'activo' ? isActive : !isActive);
+
+        return matchesSearch && matchesCargo && matchesStatus;
+    });
+});
+
+const hasFilters = computed(() => Boolean(filters.buscar || filters.cargo || filters.estado));
+
+const cargoLabel = (cargo) => ({
+    tecnico: 'Técnico',
+    tecnico_jefe_cuadrilla: 'Técnico jefe de cuadrilla',
+})[cargo] || String(cargo).replaceAll('_', ' ');
+
+const clearFilters = () => {
+    filters.buscar = '';
+    filters.cargo = '';
+    filters.estado = '';
+};
 
 const closeForm = () => {
     formVisible.value = false;
@@ -201,6 +248,64 @@ const deleteConductor = (conductor) => {
                 </form>
             </section>
 
+            <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="conductores-filtros-title">
+                <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <h2 id="conductores-filtros-title" class="text-base font-semibold text-slate-900">Filtros</h2>
+                        <p class="text-sm text-slate-500">La búsqueda se aplica en tiempo real a los registros de esta página.</p>
+                    </div>
+                    <button
+                        type="button"
+                        :disabled="!hasFilters"
+                        class="mt-2 self-start rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:mt-0"
+                        @click="clearFilters"
+                    >
+                        Limpiar filtros
+                    </button>
+                </div>
+                <div class="mt-4 grid gap-4 md:grid-cols-3">
+                    <div>
+                        <label for="conductores-busqueda" class="mb-1.5 block text-sm font-medium text-slate-700">
+                            Nombre, correo o teléfono
+                        </label>
+                        <input
+                            id="conductores-busqueda"
+                            v-model="filters.buscar"
+                            type="search"
+                            autocomplete="off"
+                            placeholder="Buscar conductor..."
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                        >
+                    </div>
+                    <div>
+                        <label for="conductores-cargo-filtro" class="mb-1.5 block text-sm font-medium text-slate-700">Cargo</label>
+                        <select
+                            id="conductores-cargo-filtro"
+                            v-model="filters.cargo"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                        >
+                            <option value="">Todos</option>
+                            <option v-for="cargo in cargoOptions" :key="cargo" :value="cargo">{{ cargoLabel(cargo) }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="conductores-estado-filtro" class="mb-1.5 block text-sm font-medium text-slate-700">Estado</label>
+                        <select
+                            id="conductores-estado-filtro"
+                            v-model="filters.estado"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                        >
+                            <option value="">Todos</option>
+                            <option value="activo">Activo</option>
+                            <option value="inactivo">Inactivo</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="mt-3 text-xs text-slate-500" aria-live="polite">
+                    {{ filteredConductores.length }} de {{ conductores.data.length }} conductores en esta página
+                </p>
+            </section>
+
             <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-200">
@@ -215,11 +320,11 @@ const deleteConductor = (conductor) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="conductor in conductores.data" :key="conductor.id" class="hover:bg-slate-50">
+                            <tr v-for="conductor in filteredConductores" :key="conductor.id" class="hover:bg-slate-50">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-900">{{ conductor.usuario?.name || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.usuario?.email || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.telefono || '—' }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.cargo || '—' }}</td>
+                                <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.cargo ? cargoLabel(conductor.cargo) : '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4">
                                     <StatusBadge :status="conductor.activo ? 'Activo' : 'Inactivo'" />
                                 </td>
@@ -242,9 +347,9 @@ const deleteConductor = (conductor) => {
                                     </div>
                                 </td>
                             </tr>
-                            <tr v-if="conductores.data.length === 0">
+                            <tr v-if="filteredConductores.length === 0">
                                 <td :colspan="$page.props.can_operate ? 6 : 5" class="px-5 py-10 text-center text-sm text-slate-500">
-                                    No hay conductores registrados.
+                                    {{ conductores.data.length === 0 ? 'No hay conductores registrados.' : 'No hay conductores que coincidan con los filtros.' }}
                                 </td>
                             </tr>
                         </tbody>

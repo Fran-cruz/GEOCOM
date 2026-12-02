@@ -76,10 +76,10 @@ function submit() {
                             alt="GESTCOM"
                             class="login-brand__logo"
                         >
+                        <span class="form-heading__badge">BIENVENIDO</span>
                     </div>
 
                     <div class="form-heading">
-                        <span class="form-heading__badge">BIENVENIDO</span>
                         <h2 id="login-title">Inicia sesión</h2>
                         <p>Ingresa tus credenciales para continuar al portal.</p>
                     </div>
@@ -465,19 +465,16 @@ function submit() {
 
 .login-brand {
     display: flex;
-    justify-content: center;
-    margin-bottom: 32px;
-    padding: 14px;
-    border: 1px solid var(--borde);
-    border-radius: 18px;
-    background: var(--fondo);
-    box-shadow: 0 8px 22px rgba(52, 32, 82, 0.08);
+    align-items: center;
+    justify-content: flex-start;
+    gap: 18px;
+    margin-bottom: 28px;
 }
 
 .login-brand__logo {
     display: block;
-    width: 190px;
-    height: 128px;
+    width: auto;
+    height: 56px;
     object-fit: contain;
 }
 
@@ -493,7 +490,7 @@ function submit() {
 }
 
 .form-heading h2 {
-    margin: 19px 0 8px;
+    margin: 0 0 8px;
     color: var(--texto_principal);
     font-size: 40px;
     font-weight: 700;
@@ -792,6 +789,10 @@ function submit() {
         margin-bottom: 24px;
     }
 
+    .login-brand__logo {
+        height: 48px;
+    }
+
     .form-heading h2 {
         font-size: 28px;
     }
@@ -808,8 +809,7 @@ function submit() {
     }
 
     .login-brand__logo {
-        width: 132px;
-        height: 92px;
+        height: 42px;
     }
 
     .form-panel__footer {
