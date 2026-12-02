@@ -17,29 +17,41 @@ class ConductorWebController extends Controller
             'cargo' => ['nullable', 'string', 'max:100'],
             'estado' => ['nullable', 'in:activo,inactivo'],
         ]);
-        $allConductores = collect(GeocomApiData::allRecords($api, '/conductores'));
-        $cargos = $allConductores->pluck('cargo')->filter()->unique()->sort()->values()->all();
-        $search = mb_strtolower(trim($filters['buscar'] ?? ''), 'UTF-8');
-        $filteredConductores = $allConductores->filter(function (array $conductor) use ($filters, $search) {
-            $name = $conductor['usuario']['name'] ?? '';
-            $email = $conductor['usuario']['email'] ?? '';
-            $text = mb_strtolower(implode(' ', [$name, $email, $conductor['telefono'] ?? '']), 'UTF-8');
-            $active = filter_var($conductor['activo'] ?? false, FILTER_VALIDATE_BOOLEAN);
-
-            return (! $search || str_contains($text, $search))
-                && (! isset($filters['cargo']) || $conductor['cargo'] === $filters['cargo'])
-                && (! isset($filters['estado'])
-                    || ($filters['estado'] === 'activo' ? $active : ! $active));
-        })->values();
         $currentPage = max(1, $request->integer('page', 1));
+        $perPage = 15;
+        $payload = $api->get('/conductores', [
+            'page' => $currentPage,
+            'per_page' => $perPage,
+        ])->json();
+        $allConductores = collect($filters
+            ? GeocomApiData::allRecords($api, '/conductores', ['per_page' => $perPage])
+            : GeocomApiData::records($payload));
+        $cargos = $allConductores->pluck('cargo')->filter()->unique()->sort()->values()->all();
 
-        $conductores = new LengthAwarePaginator(
-            $filteredConductores->forPage($currentPage, 15)->values(),
-            $filteredConductores->count(),
-            15,
-            $currentPage,
-            ['path' => $request->url(), 'query' => $request->query()]
-        );
+        if ($filters) {
+            $search = mb_strtolower(trim($filters['buscar'] ?? ''), 'UTF-8');
+            $filteredConductores = $allConductores->filter(function (array $conductor) use ($filters, $search) {
+                $name = $conductor['usuario']['name'] ?? '';
+                $email = $conductor['usuario']['email'] ?? '';
+                $text = mb_strtolower(implode(' ', [$name, $email, $conductor['telefono'] ?? '']), 'UTF-8');
+                $active = filter_var($conductor['activo'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                return (! $search || str_contains($text, $search))
+                    && (! isset($filters['cargo']) || $conductor['cargo'] === $filters['cargo'])
+                    && (! isset($filters['estado'])
+                        || ($filters['estado'] === 'activo' ? $active : ! $active));
+            })->values();
+
+            $conductores = new LengthAwarePaginator(
+                $filteredConductores->forPage($currentPage, $perPage)->values(),
+                $filteredConductores->count(),
+                $perPage,
+                $currentPage,
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
+        } else {
+            $conductores = GeocomApiData::paginate($payload, $perPage);
+        }
 
         return Inertia::render('Conductores/Index', [
             'conductores' => $conductores,

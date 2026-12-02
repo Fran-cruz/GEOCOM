@@ -38,21 +38,29 @@ class GeocomApiData
     public static function paginate($payload, int $perPage = 15): LengthAwarePaginator
     {
         $records = self::records($payload);
-        $apiPaginator = is_array($payload) && isset($payload['data']) && is_array($payload['data'])
-            && ! array_is_list($payload);
-        $meta = is_array($payload) ? ($payload['meta'] ?? []) : [];
+        $meta = is_array($payload) && is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
+        $apiPaginator = is_array($payload)
+            && isset($payload['data'])
+            && is_array($payload['data'])
+            && ! array_is_list($payload)
+            && (
+                isset($payload['total'], $payload['per_page'], $payload['current_page'])
+                || (isset($meta['total'], $meta['per_page'], $meta['current_page']))
+                || (isset($payload['last_page'], $payload['per_page'], $payload['current_page']))
+                || (isset($meta['last_page'], $meta['per_page'], $meta['current_page']))
+            );
         $total = (int) ($meta['total'] ?? (is_array($payload) ? ($payload['total'] ?? count($records)) : count($records)));
-        $perPage = (int) ($meta['per_page'] ?? (is_array($payload) ? ($payload['per_page'] ?? $perPage) : $perPage));
-        $currentPage = (int) ($meta['current_page'] ?? (is_array($payload) ? ($payload['current_page'] ?? request()->integer('page', 1)) : 1));
+        $perPage = max(1, (int) ($meta['per_page'] ?? (is_array($payload) ? ($payload['per_page'] ?? $perPage) : $perPage)));
+        $currentPage = max(1, (int) ($meta['current_page'] ?? (is_array($payload) ? ($payload['current_page'] ?? request()->integer('page', 1)) : 1)));
         if (! $apiPaginator) {
-            $records = array_slice($records, (max(1, $currentPage) - 1) * max(1, $perPage), max(1, $perPage));
+            $records = array_slice($records, ($currentPage - 1) * $perPage, $perPage);
         }
 
         return new LengthAwarePaginator(
             $records,
             $total,
-            max(1, $perPage),
-            max(1, $currentPage),
+            $perPage,
+            $currentPage,
             ['path' => request()->url(), 'query' => request()->query()]
         );
     }

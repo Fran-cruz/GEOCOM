@@ -1,8 +1,9 @@
 <script setup>
 import { router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
+import QrCode from '@/Components/QrCode.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 
 defineProps({
@@ -14,6 +15,12 @@ defineProps({
 
 const formVisible = ref(false);
 const editingGasolinera = ref(null);
+const qrGasolinera = ref(null);
+const closeQrOnEscape = (event) => {
+    if (event.key === 'Escape') qrGasolinera.value = null;
+};
+onMounted(() => window.addEventListener('keydown', closeQrOnEscape));
+onBeforeUnmount(() => window.removeEventListener('keydown', closeQrOnEscape));
 const form = useForm({
     nombre: '',
     direccion: '',
@@ -181,7 +188,17 @@ const deleteGasolinera = (gasolinera) => {
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-900">{{ gasolinera.nombre }}</td>
                                 <td class="px-5 py-4 text-sm text-slate-600">{{ gasolinera.direccion || '—' }}</td>
                                 <td class="px-5 py-4 text-sm text-slate-600">
-                                    <span class="break-all font-mono text-xs">{{ gasolinera.codigo_qr }}</span>
+                                    <div class="flex flex-col items-start gap-2">
+                                        <span class="max-w-56 break-all font-mono text-xs">{{ gasolinera.codigo_qr || 'Sin código QR' }}</span>
+                                        <button
+                                            v-if="gasolinera.codigo_qr"
+                                            type="button"
+                                            class="rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                                            @click="qrGasolinera = gasolinera"
+                                        >
+                                            Ver y descargar QR
+                                        </button>
+                                    </div>
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4">
                                     <StatusBadge :status="gasolinera.activo ? 'Activo' : 'Inactivo'" />
@@ -218,5 +235,37 @@ const deleteGasolinera = (gasolinera) => {
                 </div>
             </section>
         </section>
+        <div
+            v-if="qrGasolinera"
+            class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="gasolinera-qr-title"
+            @click.self="qrGasolinera = null"
+        >
+            <section class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+                <div class="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                        <h2 id="gasolinera-qr-title" class="text-lg font-bold text-slate-900">Código QR</h2>
+                        <p class="mt-1 text-sm text-slate-500">{{ qrGasolinera.nombre }}</p>
+                    </div>
+                    <button
+                        type="button"
+                        class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
+                        @click="qrGasolinera = null"
+                    >
+                        Cerrar
+                    </button>
+                </div>
+                <QrCode
+                    :value="qrGasolinera.codigo_qr"
+                    :alt="`Código QR de ${qrGasolinera.nombre}`"
+                    :filename="`codigo-qr-${qrGasolinera.id}.png`"
+                />
+                <p class="mt-3 break-all rounded-lg bg-slate-50 p-3 text-center font-mono text-xs text-slate-600">
+                    {{ qrGasolinera.codigo_qr }}
+                </p>
+            </section>
+        </div>
     </AuthenticatedLayout>
 </template>

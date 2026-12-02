@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class OrdenWebController extends Controller
@@ -25,10 +26,17 @@ class OrdenWebController extends Controller
             'desde' => ['nullable', 'date'],
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ]);
-        $fuelPrices = array_values(array_filter(
-            GeocomApiData::records($api->get('/combustibles')->json()),
-            fn ($price) => in_array($price['combustible'] ?? '', ['regular', 'super', 'diesel'], true)
-        ));
+        $fuelPrices = [];
+        foreach (GeocomApiData::records($api->get('/combustibles')->json()) as $price) {
+            $fuel = $this->normalizeFuel($price['combustible'] ?? null);
+            if (! $fuel) {
+                continue;
+            }
+
+            $price['combustible'] = $fuel;
+            $price['ciudad'] = $this->normalizeCity($price['ciudad'] ?? null) ?? ($price['ciudad'] ?? '');
+            $fuelPrices[] = $price;
+        }
         $orders = $api->get('/ordenes', [
             ...$filters,
             'per_page' => 15,
@@ -52,10 +60,14 @@ class OrdenWebController extends Controller
 
     public function store(Request $request, GeocomApiClient $api)
     {
+        $request->merge([
+            'ciudad' => $this->normalizeCity($request->input('ciudad')) ?? $request->input('ciudad'),
+        ]);
         $data = $request->validate([
             'solicitud_id' => ['required', 'integer'],
             'gasolinera_id' => ['nullable', 'integer'],
             'ciudad' => ['required', 'in:tegucigalpa,san_pedro_sula'],
+            'return_to' => ['nullable', 'in:solicitudes'],
             'horas_vigencia' => ['required', 'integer', 'between:1,3'],
             'detalles' => ['required', 'array', 'min:1', 'max:2'],
             'detalles.*.tipo_destino' => ['required', 'in:vehiculo,mgp'],
@@ -63,13 +75,34 @@ class OrdenWebController extends Controller
             'detalles.*.descripcion_mgp' => ['nullable', 'required_if:detalles.*.tipo_destino,mgp', 'string', 'max:150'],
             'detalles.*.monto' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
         ]);
-        $api->post('/ordenes', $data);
+        $returnTo = $data['return_to'] ?? null;
+        unset($data['return_to']);
+        $response = $api->post('/ordenes', $data);
+
+        if ($returnTo === 'solicitudes') {
+            $order = GeocomApiData::value($response->json());
+            $orderId = $order['id'] ?? $order['orden']['id'] ?? null;
+            $redirect = redirect('/solicitudes')
+                ->with('success', 'La solicitud fue aprobada y la orden se creó en GEOCOM.')
+                ->with('order_created_solicitud_id', $data['solicitud_id']);
+
+            if ($orderId) {
+                $redirect->with('order_created_id', $orderId);
+            }
+
+            return $redirect;
+        }
 
         return back()->with('success', 'La orden fue creada en GEOCOM y quedó vinculada a la solicitud.');
     }
 
     public function estimar(Request $request, GeocomApiClient $api)
     {
+        $request->merge([
+            'ciudad' => $this->normalizeCity($request->input('ciudad')) ?? $request->input('ciudad'),
+            'combustible' => $this->normalizeFuel($request->input('combustible')) ?? $request->input('combustible'),
+            'tipo_combustible' => $this->normalizeVehicleFuel($request->input('tipo_combustible')) ?? $request->input('tipo_combustible'),
+        ]);
         $data = $request->validate([
             'monto' => ['required', 'numeric', 'min:0.01'],
             'vehiculo_id' => ['nullable', 'integer', 'required_without:tipo_combustible'],
@@ -122,5 +155,56 @@ class OrdenWebController extends Controller
         }
 
         return $order;
+    }
+
+    private function normalizeCity($value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $city = Str::ascii(mb_strtolower(trim($value), 'UTF-8'));
+        $city = preg_replace('/[\s_-]+/', ' ', $city);
+
+        if ($city === 'sps' || str_contains($city, 'san pedro sula')) {
+            return 'san_pedro_sula';
+        }
+
+        if (str_contains($city, 'tegucigalpa') || str_contains($city, 'distrito central')) {
+            return 'tegucigalpa';
+        }
+
+        return null;
+    }
+
+    private function normalizeFuel($value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $fuel = preg_replace('/[\s_-]+/', '', Str::ascii(mb_strtolower(trim($value), 'UTF-8')));
+        if (str_contains($fuel, 'diesel')) {
+            return 'diesel';
+        }
+        if (str_contains($fuel, 'super')) {
+            return 'super';
+        }
+        if (in_array($fuel, ['regular', 'gasolina', 'gasoline'], true)) {
+            return 'regular';
+        }
+
+        return null;
+    }
+
+    private function normalizeVehicleFuel($value): ?string
+    {
+        $fuel = $this->normalizeFuel($value);
+
+        return match ($fuel) {
+            'diesel' => 'diesel',
+            'regular', 'super' => 'gasolina',
+            default => null,
+        };
     }
 }

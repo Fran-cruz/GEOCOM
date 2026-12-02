@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Concerns\FakesGeocomApi;
@@ -44,6 +45,40 @@ class WebOperacionesTest extends TestCase
             && $request['solicitud_id'] === 17);
     }
 
+    public function test_order_creation_from_a_request_returns_to_requests_with_the_created_order(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'ordenes' && $request->method() === 'POST'
+            ? Http::response(['data' => ['id' => 81]], 201)
+            : null);
+        $this->signInToPortal();
+
+        $this->post('/ordenes', [
+            'solicitud_id' => 17,
+            'gasolinera_id' => 6,
+            'ciudad' => 'SPS',
+            'return_to' => 'solicitudes',
+            'horas_vigencia' => 2,
+            'detalles' => [[
+                'tipo_destino' => 'vehiculo',
+                'vehiculo_id' => 8,
+                'monto' => 120,
+            ]],
+        ])->assertRedirect('/solicitudes')
+            ->assertSessionHas('success')
+            ->assertSessionHas('order_created_id', 81)
+            ->assertSessionHas('order_created_solicitud_id', 17);
+
+        $this->get('/solicitudes')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenCreada.id', 81)
+                ->where('ordenCreada.solicitud_id', 17));
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/api/ordenes')
+            && $request['ciudad'] === 'san_pedro_sula'
+            && ! array_key_exists('return_to', $request->data()));
+    }
+
     public function test_vehicle_filters_are_sent_to_the_railway_api(): void
     {
         $this->fakeGeocomApi();
@@ -63,6 +98,85 @@ class WebOperacionesTest extends TestCase
                 && (string) ($query['activo'] ?? '') === '0'
                 && (string) ($query['incluir_inactivos'] ?? '') === '1';
         });
+    }
+
+    public function test_conductors_and_vehicles_pass_page_parameters_and_paginate_full_api_lists(): void
+    {
+        $records = array_map(fn ($id) => [
+            'id' => $id,
+            'placa' => "ABC-{$id}",
+            'marca' => 'Toyota',
+            'modelo' => 'Corolla',
+            'usuario' => ['name' => "Conductor {$id}", 'email' => "conductor{$id}@example.test"],
+        ], range(1, 17));
+        $this->fakeGeocomApi(function (Request $request, string $path) use ($records) {
+            if (in_array($path, ['conductores', 'vehiculos'], true)) {
+                return Http::response($records);
+            }
+
+            return null;
+        });
+        $this->signInToPortal();
+
+        $this->get('/conductores?page=2')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('conductores.current_page', 2)
+                ->where('conductores.data.0.id', 16)
+                ->where('conductores.total', 17));
+        $this->get('/vehiculos?page=2')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos.current_page', 2)
+                ->where('vehiculos.data.0.id', 16)
+                ->where('vehiculos.total', 17));
+
+        foreach (['/api/conductores', '/api/vehiculos'] as $path) {
+            Http::assertSent(function (Request $request) use ($path) {
+                $query = [];
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path)
+                    && (string) ($query['page'] ?? '') === '2'
+                    && (string) ($query['per_page'] ?? '') === '15';
+            });
+        }
+    }
+
+    public function test_vehicle_creation_and_update_upload_photos_through_the_multipart_api_client(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path === 'vehiculos' && $request->method() === 'POST') {
+                return Http::response(['data' => ['id' => 90]], 201);
+            }
+            if ($path === 'vehiculos/90/foto' && $request->method() === 'POST') {
+                return Http::response(['success' => true]);
+            }
+            if ($path === 'vehiculos/90' && $request->method() === 'PUT') {
+                return Http::response(['id' => 90]);
+            }
+
+            return null;
+        });
+        $this->signInToPortal();
+        $vehicle = [
+            'placa' => 'ABC-123',
+            'marca' => 'Toyota',
+            'modelo' => 'Corolla',
+            'anio' => 2020,
+            'tipo_combustible' => 'gasolina',
+            'rendimiento_km_litro' => 12.5,
+        ];
+
+        $this->from('/vehiculos')->post('/vehiculos', [...$vehicle, 'foto' => UploadedFile::fake()->create('auto.jpg', 10, 'image/jpeg')])
+            ->assertRedirect('/vehiculos')
+            ->assertSessionHas('success');
+        $this->from('/vehiculos')->put('/vehiculos/90', [...$vehicle, 'foto' => UploadedFile::fake()->create('auto-nuevo.jpg', 10, 'image/jpeg')])
+            ->assertRedirect('/vehiculos')
+            ->assertSessionHas('success');
+
+        Http::assertSentCount(4);
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/api/vehiculos/90/foto')
+            && str_contains($request->body(), 'name="foto"'));
     }
 
     public function test_order_history_filters_are_sent_to_the_railway_api(): void
@@ -185,6 +299,26 @@ class WebOperacionesTest extends TestCase
             'marca' => 'Marca nueva',
         ])->assertRedirect('/vehiculos')
             ->assertSessionHasErrors(['marca' => 'La marca ya no es válida.']);
+    }
+
+    public function test_tariff_city_and_fuel_aliases_are_normalized_before_estimation(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'ordenes/estimar'
+            ? Http::response(['precio_por_galon' => 100, 'galones_aproximados' => 1.2])
+            : null);
+        $this->signInToPortal();
+
+        $this->postJson('/ordenes/estimar', [
+            'monto' => 120,
+            'vehiculo_id' => 8,
+            'ciudad' => 'San Pedro Sula',
+            'combustible' => 'Súper',
+        ])->assertOk()->assertJsonPath('precio_por_galon', 100);
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/api/ordenes/estimar')
+            && $request['ciudad'] === 'san_pedro_sula'
+            && $request['combustible'] === 'super');
     }
 
     public function test_expired_api_token_clears_the_web_session_and_redirects_to_login(): void

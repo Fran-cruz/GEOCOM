@@ -36,7 +36,7 @@ const userRoles = computed(() => {
 const navigation = computed(() => [
     { label: 'Dashboard', href: '/dashboard', short: 'D' },
     { label: 'Solicitudes', href: '/solicitudes', short: 'S' },
-    { label: 'Órdenes', href: '/ordenes', short: 'O' },
+    { label: 'Historial', href: '/ordenes', short: 'H' },
     { label: 'Conductores', href: '/conductores', short: 'C' },
     { label: 'Vehículos', href: '/vehiculos', short: 'V' },
     { label: 'Gasolineras', href: '/gasolineras', short: 'G' },

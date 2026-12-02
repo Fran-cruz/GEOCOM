@@ -43,6 +43,12 @@ class SolicitudWebController extends Controller
             'gasolineras' => GeocomApiData::allRecords($api, '/gasolineras', ['per_page' => 100]),
             'vehiculos' => GeocomApiData::allRecords($api, '/vehiculos', ['per_page' => 100]),
             'ordenesPorSolicitud' => $orderByRequest,
+            'ordenCreada' => $request->session()->get('order_created_solicitud_id')
+                ? [
+                    'id' => $request->session()->get('order_created_id'),
+                    'solicitud_id' => $request->session()->get('order_created_solicitud_id'),
+                ]
+                : null,
         ]);
     }
 

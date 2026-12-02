@@ -4,7 +4,6 @@ import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
-import QrCode from '@/Components/QrCode.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 
 const props = defineProps({
@@ -95,6 +94,27 @@ const formatDate = (value) => {
     }).format(date);
 };
 
+const normalizedKey = (value) => String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[\s_-]+/g, ' ');
+const normalizeCity = (value) => {
+    const city = normalizedKey(value);
+    if (city === 'sps' || city.includes('san pedro sula')) return 'san_pedro_sula';
+    if (city.includes('tegucigalpa') || city.includes('distrito central')) return 'tegucigalpa';
+    return '';
+};
+const normalizeFuel = (value) => {
+    const fuel = normalizedKey(value).replace(/\s/g, '');
+    if (fuel.includes('diesel')) return 'diesel';
+    if (fuel.includes('super')) return 'super';
+    if (fuel.includes('regular') || fuel.includes('gasolina') || fuel.includes('gasoline')) return 'regular';
+    return '';
+};
+const fuelLabels = { regular: 'Regular', super: 'Súper', diesel: 'Diésel' };
+
 const conductorNombre = (orden) => orden.conductor?.usuario?.name || 'Sin conductor';
 const ordenDestino = (orden) => (orden.detalles || [])
     .map((detalle) => detalle.vehiculo?.placa || detalle.descripcion_mgp || (detalle.tipo_destino === 'mgp' ? 'Planta MGP' : ''))
@@ -111,11 +131,13 @@ const scheduleSearch = () => {
 
 const formVisible = ref(false);
 const requestedSolicitudId = new URLSearchParams(page.url.split('?')[1] || '').get('solicitud_id') || '';
+const requestedReturn = new URLSearchParams(page.url.split('?')[1] || '').get('return_to');
 const form = useForm({
     solicitud_id: requestedSolicitudId,
     gasolinera_id: '',
     ciudad: 'tegucigalpa',
     horas_vigencia: 1,
+    return_to: requestedReturn === 'solicitudes' ? 'solicitudes' : '',
     detalles: [],
 });
 const estimates = reactive([]);
@@ -132,7 +154,6 @@ const clearEstimates = () => {
 onBeforeUnmount(() => {
     clearEstimates();
     window.clearTimeout(searchTimer);
-    window.removeEventListener('keydown', closeQrModalOnEscape);
 });
 
 const solicitudSeleccionada = computed(() => props.solicitudesPendientes
@@ -142,16 +163,18 @@ const selectedVehicle = (detail) => props.vehiculos.find(
 );
 const isActive = (value) => value === true || value === 1 || value === '1';
 const activePrices = computed(() => props.preciosVigentes.filter((price) => (
-    Number(price.precio) > 0 && (!price.estado || price.estado === 'vigente')
+    Number(price.precio) > 0 && (!price.estado || normalizedKey(price.estado) === 'vigente')
 )));
-const availableCities = computed(() => [...new Set(activePrices.value.map((price) => price.ciudad).filter(Boolean))]);
+const availableCities = computed(() => [...new Set(activePrices.value
+    .map((price) => normalizeCity(price.ciudad))
+    .filter(Boolean))]);
 const resolveTariffCity = (station = null) => {
-    const location = [
+    const location = normalizedKey([
         station?.ciudad,
         station?.municipio,
         station?.direccion,
         station?.ubicacion,
-    ].filter(Boolean).join(' ').toLocaleLowerCase();
+    ].filter(Boolean).join(' '));
     const cityHint = location.includes('tegucigalpa') || location.includes('distrito central')
         ? 'tegucigalpa'
         : location.includes('san pedro') || /\bsps\b/.test(location)
@@ -162,15 +185,26 @@ const resolveTariffCity = (station = null) => {
     if (availableCities.value.includes('san_pedro_sula')) return 'san_pedro_sula';
     return availableCities.value[0] || 'san_pedro_sula';
 };
+const fuelForVehicle = (vehicle) => (
+    [vehicle?.combustible_precio, vehicle?.combustible, vehicle?.tipo_combustible]
+        .map(normalizeFuel)
+        .find(Boolean) || 'regular'
+);
 const currentFuelFor = (detail) => {
     if (detail.tipo_destino === 'mgp') return 'regular';
-    return selectedVehicle(detail)?.tipo_combustible === 'diesel' ? 'diesel' : 'regular';
+    return fuelForVehicle(selectedVehicle(detail));
 };
+const fuelLabelFor = (detail) => fuelLabels[currentFuelFor(detail)] || 'Regular';
+const cityLabel = (city) => normalizeCity(city) === 'san_pedro_sula'
+    ? 'San Pedro Sula'
+    : normalizeCity(city) === 'tegucigalpa'
+        ? 'Tegucigalpa'
+        : city;
 const hasCurrentPrice = (detail) => activePrices.value.some((price) => (
-    price.ciudad === form.ciudad
-    && price.combustible === currentFuelFor(detail)
+    normalizeCity(price.ciudad) === normalizeCity(form.ciudad)
+    && normalizeFuel(price.combustible) === currentFuelFor(detail)
     && Number(price.precio) > 0
-    && (!price.estado || price.estado === 'vigente')
+    && (!price.estado || normalizedKey(price.estado) === 'vigente')
 ));
 const readinessChecks = computed(() => {
     const checks = [];
@@ -226,7 +260,7 @@ const readinessChecks = computed(() => {
         checks.push({
             label: `Tarifa vigente para ${form.ciudad} en línea ${index + 1}`,
             valid: hasCurrentPrice(detail),
-            error: `No hay una tarifa vigente disponible para ${currentFuelFor(detail)} en ${form.ciudad}.`,
+            error: `No hay una tarifa vigente disponible para ${fuelLabelFor(detail)} en ${cityLabel(form.ciudad)}.`,
         });
         const estimate = estimates[index]?.data;
         checks.push({
@@ -345,7 +379,7 @@ const estimateLine = (index) => {
             monto,
             ciudad: form.ciudad,
             ...(detalle.tipo_destino === 'vehiculo'
-                ? { vehiculo_id: detalle.vehiculo_id }
+                ? { vehiculo_id: detalle.vehiculo_id, combustible: currentFuelFor(detalle) }
                 : { tipo_combustible: 'gasolina' }),
         };
 
@@ -385,12 +419,6 @@ const setQuickAmount = (detail, index, amount) => {
     detail.monto = String(amount);
     estimateLine(index);
 };
-const qrOrder = ref(null);
-const qrValue = (orden) => orden?.gasolinera?.codigo_qr || orden?.codigo_qr || '';
-const closeQrModalOnEscape = (event) => {
-    if (event.key === 'Escape') qrOrder.value = null;
-};
-
 const submitForm = () => {
     if (readinessErrors.value.length) {
         form.setError('readiness', readinessErrors.value.join(' '));
@@ -404,7 +432,6 @@ const submitForm = () => {
 };
 
 onMounted(() => {
-    window.addEventListener('keydown', closeQrModalOnEscape);
     if (requestedSolicitudId && props.solicitudesPendientes.some(
         (solicitud) => String(solicitud.id) === String(requestedSolicitudId),
     )) {
@@ -419,7 +446,7 @@ onMounted(() => {
             <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#6042A6]">Gestión de combustible</p>
-                    <h1 class="mt-2 text-2xl font-bold tracking-tight text-[#24212D] sm:text-3xl">Órdenes de Combustible</h1>
+                    <h1 class="mt-2 text-2xl font-bold tracking-tight text-[#24212D] sm:text-3xl">Historial de órdenes</h1>
                     <p class="mt-1 text-sm text-[#706A7A]">Consulta y seguimiento de las órdenes emitidas.</p>
                 </div>
                 <button
@@ -556,14 +583,6 @@ onMounted(() => {
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">{{ formatDate(orden.vence_asignacion || orden.vence_apertura) }}</td>
                                 <td class="whitespace-nowrap px-5 py-4"><StatusBadge :status="orden.estado || 'pendiente'" /></td>
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
-                                    <button
-                                        v-if="qrValue(orden)"
-                                        type="button"
-                                        class="mr-1 rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
-                                        @click="qrOrder = orden"
-                                    >
-                                        Ver QR
-                                    </button>
                                     <a
                                         :href="`/ordenes/${orden.id}`"
                                         class="rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
@@ -588,31 +607,6 @@ onMounted(() => {
         </section>
 
         <div
-            v-if="qrOrder"
-            class="fixed inset-0 z-[70] flex items-center justify-center bg-[#24212D]/60 p-4 backdrop-blur-sm"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="orden-qr-title"
-            @click.self="qrOrder = null"
-        >
-            <section class="w-full max-w-sm rounded-2xl border border-[#E5E0EB] bg-white p-5 shadow-2xl">
-                <div class="mb-4 flex items-start justify-between gap-3">
-                    <div>
-                        <h2 id="orden-qr-title" class="text-lg font-bold text-[#24212D]">Código QR de la gasolinera</h2>
-                        <p class="mt-1 text-sm text-[#706A7A]">{{ qrOrder.gasolinera?.nombre || 'Estación asignada' }}</p>
-                    </div>
-                    <button type="button" class="rounded-lg px-3 py-2 text-sm font-semibold text-[#706A7A] hover:bg-[#FAF9FC]" @click="qrOrder = null">
-                        Cerrar
-                    </button>
-                </div>
-                <QrCode :value="qrValue(qrOrder)" :alt="`Código QR de ${qrOrder.gasolinera?.nombre || 'la gasolinera'}`" />
-                <p class="mt-3 break-all rounded-lg bg-[#FAF9FC] p-3 text-center font-mono text-xs text-[#706A7A]">
-                    {{ qrValue(qrOrder) }}
-                </p>
-            </section>
-        </div>
-
-        <div
             v-if="formVisible"
             class="fixed inset-0 z-[60] flex items-end justify-center bg-[#24212D]/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
             @click.self="closeForm"
@@ -635,6 +629,7 @@ onMounted(() => {
                 </div>
 
                 <form class="space-y-5" @submit.prevent="submitForm">
+                    <input v-if="form.return_to" type="hidden" name="return_to" :value="form.return_to">
                     <p v-if="form.errors.api" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
                         {{ form.errors.api }}
                     </p>
@@ -716,7 +711,7 @@ onMounted(() => {
                         <article v-for="(detalle, index) in form.detalles" :key="index" class="rounded-xl border border-[#E5E0EB] p-4">
                             <div class="mb-4 flex items-center justify-between">
                                 <p class="text-xs font-bold uppercase tracking-wide text-[#6042A6]">
-                                    {{ detalle.tipo_destino === 'vehiculo' ? 'Vehículo · Diésel' : 'MGP · Gasolina' }}
+                                    {{ detalle.tipo_destino === 'vehiculo' ? `Vehículo · ${fuelLabelFor(detalle)}` : 'MGP · Gasolina' }}
                                 </p>
                                 <button
                                     v-if="detalle.tipo_destino === 'vehiculo' && form.detalles.length > 1"

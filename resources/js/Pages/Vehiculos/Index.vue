@@ -34,6 +34,8 @@ onMounted(() => window.addEventListener('keydown', closePhotoPreviewOnEscape));
 onBeforeUnmount(() => window.removeEventListener('keydown', closePhotoPreviewOnEscape));
 
 const photoPreview = ref(null);
+const formPhotoPreview = ref('');
+let formPhotoObjectUrl = '';
 const unavailablePhotos = ref(new Set());
 const photoUrl = (vehiculo) => {
     const path = vehiculo.foto_url || vehiculo.foto_ruta;
@@ -59,11 +61,36 @@ const form = useForm({
     anio: '',
     tipo_combustible: 'diesel',
     rendimiento_km_litro: '8.00',
+    foto: null,
 });
+
+const clearFormPhotoPreview = () => {
+    if (formPhotoObjectUrl) {
+        URL.revokeObjectURL(formPhotoObjectUrl);
+        formPhotoObjectUrl = '';
+    }
+    formPhotoPreview.value = '';
+};
+const selectVehiclePhoto = (event) => {
+    const file = event.target.files?.[0] || null;
+    if (formPhotoObjectUrl) {
+        URL.revokeObjectURL(formPhotoObjectUrl);
+        formPhotoObjectUrl = '';
+    }
+    form.foto = file;
+    if (file) {
+        formPhotoObjectUrl = URL.createObjectURL(file);
+        formPhotoPreview.value = formPhotoObjectUrl;
+    } else {
+        formPhotoPreview.value = editingVehiculo.value ? photoUrl(editingVehiculo.value) : '';
+    }
+};
+onBeforeUnmount(clearFormPhotoPreview);
 
 const closeForm = () => {
     formVisible.value = false;
     editingVehiculo.value = null;
+    clearFormPhotoPreview();
     form.reset();
     form.clearErrors();
 };
@@ -75,10 +102,13 @@ const createVehiculo = () => {
     form.tipo_combustible = 'diesel';
     form.rendimiento_km_litro = '8.00';
     formVisible.value = true;
+    clearFormPhotoPreview();
 };
 
 const editVehiculo = (vehiculo) => {
     editingVehiculo.value = vehiculo;
+    clearFormPhotoPreview();
+    formPhotoPreview.value = photoUrl(vehiculo);
     form.clearErrors();
     form.placa = vehiculo.placa || '';
     form.marca = vehiculo.marca || '';
@@ -91,14 +121,17 @@ const editVehiculo = (vehiculo) => {
 
 const submitForm = () => {
     if (editingVehiculo.value) {
-        form.put(`/vehiculos/${editingVehiculo.value.id}`, {
+        form.transform((data) => ({ ...data, _method: 'put' })).post(`/vehiculos/${editingVehiculo.value.id}`, {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: closeForm,
+            onFinish: () => form.transform((data) => data),
         });
         return;
     }
 
     form.post('/vehiculos', {
+        forceFormData: true,
         preserveScroll: true,
         onSuccess: closeForm,
     });
@@ -252,6 +285,29 @@ const deleteVehiculo = (vehiculo) => {
                             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
                         >
                         <p v-if="form.errors.rendimiento_km_litro" class="mt-1 text-sm text-red-600">{{ form.errors.rendimiento_km_litro }}</p>
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <label for="vehiculo-foto" class="mb-1.5 block text-sm font-medium text-slate-700">Fotografía del vehículo</label>
+                        <input
+                            id="vehiculo-foto"
+                            type="file"
+                            accept="image/*"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700"
+                            @change="selectVehiclePhoto"
+                        >
+                        <p v-if="form.errors.foto" class="mt-1 text-sm text-red-600">{{ form.errors.foto }}</p>
+                        <div class="mt-3 flex items-center gap-3">
+                            <img
+                                v-if="formPhotoPreview"
+                                :src="formPhotoPreview"
+                                alt="Vista previa de la fotografía del vehículo"
+                                class="h-20 w-28 rounded-lg border border-slate-200 object-cover"
+                                @error="hideBrokenImage"
+                            >
+                            <p v-else class="text-sm text-slate-500">Sin fotografía seleccionada.</p>
+                            <p class="text-xs text-slate-500">Selecciona una imagen JPG, PNG u otro formato compatible.</p>
+                        </div>
                     </div>
 
                     <div class="flex items-center justify-end gap-3 sm:col-span-2">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
+use RuntimeException;
 use Inertia\Inertia;
 
 class VehiculoWebController extends Controller
@@ -17,11 +18,13 @@ class VehiculoWebController extends Controller
             'tipo_combustible' => ['nullable', 'in:diesel,gasolina'],
             'activo' => ['nullable', 'in:1,0'],
         ]);
+        $perPage = 15;
+        $currentPage = max(1, $request->integer('page', 1));
         $payload = $api->get('/vehiculos', [
             ...$filters,
             'incluir_inactivos' => 1,
-            'per_page' => 30,
-            'page' => $request->integer('page', 1),
+            'per_page' => $perPage,
+            'page' => $currentPage,
         ])->json();
         $vehicles = GeocomApiData::records($payload);
         foreach ($vehicles as &$vehicle) {
@@ -37,7 +40,7 @@ class VehiculoWebController extends Controller
         }
 
         return Inertia::render('Vehiculos/Index', [
-            'vehiculos' => GeocomApiData::paginate($payload, 30),
+            'vehiculos' => GeocomApiData::paginate($payload, $perPage),
             'filtros' => $filters,
             'server_filtering' => true,
         ]);
@@ -52,10 +55,25 @@ class VehiculoWebController extends Controller
             'anio' => ['nullable', 'integer', 'between:1980,2100'],
             'tipo_combustible' => ['sometimes', 'in:diesel,gasolina'],
             'rendimiento_km_litro' => ['required', 'numeric', 'between:0.01,99.99'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
         ]);
-        $api->post('/vehiculos', $data);
+        $photo = $data['foto'] ?? null;
+        unset($data['foto']);
+        $response = $api->post('/vehiculos', $data);
 
-        return back()->with('success', 'El vehículo fue creado en GEOCOM.');
+        if ($photo) {
+            $vehicle = GeocomApiData::value($response->json());
+            $vehicleId = $vehicle['id'] ?? null;
+            if (! $vehicleId) {
+                throw new RuntimeException('GEOCOM no devolvió el identificador del vehículo creado; no se pudo asociar la fotografía.');
+            }
+
+            $api->post("/vehiculos/{$vehicleId}/foto", ['foto' => $photo], true);
+        }
+
+        return back()->with('success', $photo
+            ? 'El vehículo y su fotografía fueron creados en GEOCOM.'
+            : 'El vehículo fue creado en GEOCOM.');
     }
 
     public function update(Request $request, string $id, GeocomApiClient $api)
@@ -68,10 +86,19 @@ class VehiculoWebController extends Controller
             'tipo_combustible' => ['sometimes', 'in:diesel,gasolina'],
             'rendimiento_km_litro' => ['sometimes', 'numeric', 'between:0.01,99.99'],
             'activo' => ['sometimes', 'boolean'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
         ]);
+        $photo = $data['foto'] ?? null;
+        unset($data['foto']);
         $api->put("/vehiculos/{$id}", $data);
 
-        return back()->with('success', 'El vehículo fue actualizado en GEOCOM.');
+        if ($photo) {
+            $api->post("/vehiculos/{$id}/foto", ['foto' => $photo], true);
+        }
+
+        return back()->with('success', $photo
+            ? 'El vehículo y su fotografía fueron actualizados en GEOCOM.'
+            : 'El vehículo fue actualizado en GEOCOM.');
     }
 
     public function destroy(string $id, GeocomApiClient $api)

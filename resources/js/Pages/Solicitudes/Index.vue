@@ -30,6 +30,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    ordenCreada: {
+        type: Object,
+        default: null,
+    },
 });
 
 const page = usePage();
@@ -134,6 +138,23 @@ const formatDate = (value) => {
                 </p>
             </header>
 
+            <section
+                v-if="ordenCreada"
+                class="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+                role="status"
+            >
+                <p class="text-sm font-medium text-emerald-800">
+                    Solicitud #{{ ordenCreada.solicitud_id }} aprobada y orden creada en GEOCOM.
+                </p>
+                <a
+                    v-if="ordenCreada.id"
+                    :href="`/ordenes/${ordenCreada.id}`"
+                    class="shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 transition hover:bg-emerald-100"
+                >
+                    Ver orden #{{ ordenCreada.id }}
+                </a>
+            </section>
+
             <section class="space-y-4 rounded-2xl border border-[#E5E0EB] bg-white p-4 shadow-sm sm:p-5" aria-label="Filtros de solicitudes">
                 <div>
                     <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-[#706A7A]">Estado</p>
@@ -225,13 +246,13 @@ const formatDate = (value) => {
                                 </td>
                                 <td v-if="canOperate" class="whitespace-nowrap px-5 py-4 text-right">
                                     <div class="flex justify-end gap-2">
-                                        <Link
+                                        <a
                                             v-if="solicitud.estado === 'pendiente' && !ordenesPorSolicitud[solicitud.id]"
-                                            :href="`/ordenes?solicitud_id=${solicitud.id}`"
+                                            :href="`/ordenes?solicitud_id=${solicitud.id}&return_to=solicitudes`"
                                             class="rounded-lg bg-[#6042A6] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#342052]"
                                         >
-                                            Aprobar y Asignar Orden
-                                        </Link>
+                                            Aprobar y asignar orden
+                                        </a>
                                         <button
                                             v-if="solicitud.estado === 'pendiente' && !ordenesPorSolicitud[solicitud.id]"
                                             type="button"
