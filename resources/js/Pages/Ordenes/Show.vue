@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import QrCode from '@/Components/QrCode.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { hideBrokenImage, mediaUrl } from '@/utils/mediaUrl';
 
@@ -14,6 +15,7 @@ const props = defineProps({
 
 const page = usePage();
 const imageUrl = (path) => mediaUrl(path, page.props.server_url);
+const stationQrCode = computed(() => props.orden.gasolinera?.codigo_qr || props.orden.codigo_qr || '');
 const canOperate = computed(() => Boolean(page.props.auth?.can_operate ?? page.props.can_operate));
 const enlargedEvidence = ref(null);
 const unavailableEvidence = ref(new Set());
@@ -274,6 +276,21 @@ const formatNumber = (value) => value == null
                     </div>
                     <p v-else class="rounded-xl bg-[#FAF9FC] px-4 py-8 text-center text-sm text-[#706A7A]">Esta orden no tiene líneas de combustible registradas.</p>
                 </article>
+            </section>
+
+            <section class="rounded-2xl border border-[#E5E0EB] bg-white p-5 shadow-sm sm:p-6">
+                <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#6042A6]">Validación en estación</p>
+                <h2 class="mt-1 text-lg font-bold text-[#24212D]">Código QR de la gasolinera</h2>
+                <div v-if="stationQrCode" class="mt-4 grid gap-4 sm:grid-cols-[12rem_1fr] sm:items-center">
+                    <QrCode :value="stationQrCode" :alt="`Código QR de ${orden.gasolinera?.nombre || 'la gasolinera'}`" />
+                    <div>
+                        <p class="text-sm text-[#706A7A]">Este es el código que debe escanear el conductor en la estación asignada.</p>
+                        <p class="mt-3 break-all rounded-lg bg-[#FAF9FC] p-3 font-mono text-sm text-[#24212D]">{{ stationQrCode }}</p>
+                    </div>
+                </div>
+                <p v-else class="mt-4 rounded-xl bg-[#FAF9FC] px-4 py-6 text-sm text-[#706A7A]">
+                    No hay un código QR asociado a esta estación.
+                </p>
             </section>
 
             <section class="rounded-2xl border border-[#E5E0EB] bg-white p-5 shadow-sm sm:p-6">

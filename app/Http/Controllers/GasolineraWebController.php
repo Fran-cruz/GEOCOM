@@ -13,7 +13,10 @@ class GasolineraWebController extends Controller
     {
         return Inertia::render('Gasolineras/Index', [
             'gasolineras' => GeocomApiData::paginate(
-                $api->get('/gasolineras', ['per_page' => 30])->json(),
+                $api->get('/gasolineras', [
+                    'per_page' => 30,
+                    'page' => $request->integer('page', 1),
+                ])->json(),
                 30
             ),
         ]);

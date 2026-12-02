@@ -4,6 +4,7 @@ import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
+import QrCode from '@/Components/QrCode.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 
 const props = defineProps({
@@ -131,6 +132,7 @@ const clearEstimates = () => {
 onBeforeUnmount(() => {
     clearEstimates();
     window.clearTimeout(searchTimer);
+    window.removeEventListener('keydown', closeQrModalOnEscape);
 });
 
 const solicitudSeleccionada = computed(() => props.solicitudesPendientes
@@ -139,11 +141,32 @@ const selectedVehicle = (detail) => props.vehiculos.find(
     (vehicle) => String(vehicle.id) === String(detail.vehiculo_id),
 );
 const isActive = (value) => value === true || value === 1 || value === '1';
+const activePrices = computed(() => props.preciosVigentes.filter((price) => (
+    Number(price.precio) > 0 && (!price.estado || price.estado === 'vigente')
+)));
+const availableCities = computed(() => [...new Set(activePrices.value.map((price) => price.ciudad).filter(Boolean))]);
+const resolveTariffCity = (station = null) => {
+    const location = [
+        station?.ciudad,
+        station?.municipio,
+        station?.direccion,
+        station?.ubicacion,
+    ].filter(Boolean).join(' ').toLocaleLowerCase();
+    const cityHint = location.includes('tegucigalpa') || location.includes('distrito central')
+        ? 'tegucigalpa'
+        : location.includes('san pedro') || /\bsps\b/.test(location)
+            ? 'san_pedro_sula'
+            : null;
+
+    if (cityHint && availableCities.value.includes(cityHint)) return cityHint;
+    if (availableCities.value.includes('san_pedro_sula')) return 'san_pedro_sula';
+    return availableCities.value[0] || 'san_pedro_sula';
+};
 const currentFuelFor = (detail) => {
     if (detail.tipo_destino === 'mgp') return 'regular';
     return selectedVehicle(detail)?.tipo_combustible === 'diesel' ? 'diesel' : 'regular';
 };
-const hasCurrentPrice = (detail) => props.preciosVigentes.some((price) => (
+const hasCurrentPrice = (detail) => activePrices.value.some((price) => (
     price.ciudad === form.ciudad
     && price.combustible === currentFuelFor(detail)
     && Number(price.precio) > 0
@@ -173,6 +196,14 @@ const readinessChecks = computed(() => {
         label: 'Gasolinera seleccionada',
         valid: Boolean(form.gasolinera_id),
         error: 'Selecciona una gasolinera.',
+    });
+    const expectedTypes = getSolicitudDestinoTipos(solicitudSeleccionada.value);
+    const actualTypes = form.detalles.map((detail) => detail.tipo_destino);
+    checks.push({
+        label: 'Destinos de la orden completos',
+        valid: expectedTypes.length === actualTypes.length
+            && expectedTypes.every((type) => actualTypes.includes(type)),
+        error: 'Agrega todos los destinos solicitados antes de emitir la orden.',
     });
 
     form.detalles.forEach((detail, index) => {
@@ -222,6 +253,8 @@ const getSolicitudDestinoTipos = (solicitud) => {
     if (['vehiculo', 'mgp'].includes(solicitud.tipo_destino)) return [solicitud.tipo_destino];
     return solicitud.vehiculo_id ? ['vehiculo'] : ['mgp'];
 };
+const canAddVehicle = computed(() => getSolicitudDestinoTipos(solicitudSeleccionada.value).includes('vehiculo')
+    && !form.detalles.some((detail) => detail.tipo_destino === 'vehiculo'));
 
 const crearDetalle = (tipo, solicitud = solicitudSeleccionada.value) => ({
     tipo_destino: tipo,
@@ -232,9 +265,11 @@ const crearDetalle = (tipo, solicitud = solicitudSeleccionada.value) => ({
 
 const cargarSolicitud = () => {
     clearEstimates();
-    form.detalles = getSolicitudDestinoTipos(solicitudSeleccionada.value)
-        .map((tipo) => crearDetalle(tipo));
-    form.clearErrors('solicitud_id', 'detalles');
+    const destinationTypes = getSolicitudDestinoTipos(solicitudSeleccionada.value);
+    form.detalles = destinationTypes.length > 1
+        ? [crearDetalle('mgp')]
+        : destinationTypes.map((tipo) => crearDetalle(tipo));
+    form.clearErrors('solicitud_id', 'detalles', 'readiness');
 };
 
 const openForm = () => {
@@ -245,7 +280,7 @@ const openForm = () => {
         ? requestedSolicitudId
         : '';
     form.gasolinera_id = '';
-    form.ciudad = 'tegucigalpa';
+    form.ciudad = resolveTariffCity();
     form.horas_vigencia = 1;
     cargarSolicitud();
     formVisible.value = true;
@@ -259,16 +294,17 @@ const closeForm = () => {
 };
 
 const addDetalle = () => {
-    const tipoDisponible = ['vehiculo', 'mgp'].find((tipo) => (
-        !form.detalles.some((detalle) => detalle.tipo_destino === tipo)
-    ));
-    if (tipoDisponible && form.detalles.length < 2) {
-        form.detalles.push(crearDetalle(tipoDisponible));
+    const requestedTypes = getSolicitudDestinoTipos(solicitudSeleccionada.value);
+    const canAddVehicle = requestedTypes.includes('vehiculo')
+        && !form.detalles.some((detalle) => detalle.tipo_destino === 'vehiculo');
+    if (canAddVehicle && form.detalles.length < 2) {
+        form.detalles.push(crearDetalle('vehiculo'));
+        form.clearErrors('readiness');
     }
 };
 
 const removeDetalle = (index) => {
-    if (form.detalles.length > 1) {
+    if (form.detalles.length > 1 && form.detalles[index]?.tipo_destino === 'vehiculo') {
         form.detalles.splice(index, 1);
         clearEstimates();
         form.detalles.forEach((detalle, detailIndex) => {
@@ -278,6 +314,7 @@ const removeDetalle = (index) => {
 };
 
 const estimateLine = (index) => {
+    form.clearErrors('readiness');
     const previousTimer = estimateTimers.get(index);
     if (previousTimer) window.clearTimeout(previousTimer);
 
@@ -328,6 +365,32 @@ const estimateLine = (index) => {
     estimateTimers.set(index, timer);
 };
 
+watch(() => form.gasolinera_id, (stationId) => {
+    form.clearErrors('readiness');
+    const station = props.gasolineras.find((item) => String(item.id) === String(stationId));
+    const resolvedCity = resolveTariffCity(station);
+    if (form.ciudad !== resolvedCity) {
+        form.ciudad = resolvedCity;
+        form.detalles.forEach((detail, index) => {
+            if (detail.monto) estimateLine(index);
+        });
+    }
+});
+
+const totalOrder = computed(() => form.detalles.reduce(
+    (total, detail) => total + (Number(detail.monto) || 0),
+    0,
+));
+const setQuickAmount = (detail, index, amount) => {
+    detail.monto = String(amount);
+    estimateLine(index);
+};
+const qrOrder = ref(null);
+const qrValue = (orden) => orden?.gasolinera?.codigo_qr || orden?.codigo_qr || '';
+const closeQrModalOnEscape = (event) => {
+    if (event.key === 'Escape') qrOrder.value = null;
+};
+
 const submitForm = () => {
     if (readinessErrors.value.length) {
         form.setError('readiness', readinessErrors.value.join(' '));
@@ -341,6 +404,7 @@ const submitForm = () => {
 };
 
 onMounted(() => {
+    window.addEventListener('keydown', closeQrModalOnEscape);
     if (requestedSolicitudId && props.solicitudesPendientes.some(
         (solicitud) => String(solicitud.id) === String(requestedSolicitudId),
     )) {
@@ -492,6 +556,14 @@ onMounted(() => {
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">{{ formatDate(orden.vence_asignacion || orden.vence_apertura) }}</td>
                                 <td class="whitespace-nowrap px-5 py-4"><StatusBadge :status="orden.estado || 'pendiente'" /></td>
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
+                                    <button
+                                        v-if="qrValue(orden)"
+                                        type="button"
+                                        class="mr-1 rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
+                                        @click="qrOrder = orden"
+                                    >
+                                        Ver QR
+                                    </button>
                                     <a
                                         :href="`/ordenes/${orden.id}`"
                                         class="rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
@@ -514,6 +586,31 @@ onMounted(() => {
                 </div>
             </section>
         </section>
+
+        <div
+            v-if="qrOrder"
+            class="fixed inset-0 z-[70] flex items-center justify-center bg-[#24212D]/60 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="orden-qr-title"
+            @click.self="qrOrder = null"
+        >
+            <section class="w-full max-w-sm rounded-2xl border border-[#E5E0EB] bg-white p-5 shadow-2xl">
+                <div class="mb-4 flex items-start justify-between gap-3">
+                    <div>
+                        <h2 id="orden-qr-title" class="text-lg font-bold text-[#24212D]">Código QR de la gasolinera</h2>
+                        <p class="mt-1 text-sm text-[#706A7A]">{{ qrOrder.gasolinera?.nombre || 'Estación asignada' }}</p>
+                    </div>
+                    <button type="button" class="rounded-lg px-3 py-2 text-sm font-semibold text-[#706A7A] hover:bg-[#FAF9FC]" @click="qrOrder = null">
+                        Cerrar
+                    </button>
+                </div>
+                <QrCode :value="qrValue(qrOrder)" :alt="`Código QR de ${qrOrder.gasolinera?.nombre || 'la gasolinera'}`" />
+                <p class="mt-3 break-all rounded-lg bg-[#FAF9FC] p-3 text-center font-mono text-xs text-[#706A7A]">
+                    {{ qrValue(qrOrder) }}
+                </p>
+            </section>
+        </div>
 
         <div
             v-if="formVisible"
@@ -573,18 +670,6 @@ onMounted(() => {
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
-                            <label for="orden-ciudad" class="mb-1.5 block text-sm font-semibold text-[#24212D]">Ciudad de la tarifa</label>
-                            <select
-                                id="orden-ciudad"
-                                v-model="form.ciudad"
-                                class="w-full rounded-xl border border-[#E5E0EB] bg-white px-3.5 py-3 text-sm text-[#24212D]"
-                                @change="form.detalles.forEach((detail, index) => detail.monto && estimateLine(index))"
-                            >
-                                <option value="tegucigalpa">Tegucigalpa</option>
-                                <option value="san_pedro_sula">San Pedro Sula</option>
-                            </select>
-                        </div>
-                        <div>
                             <label for="orden-gasolinera" class="mb-1.5 block text-sm font-semibold text-[#24212D]">Gasolinera</label>
                             <select
                                 id="orden-gasolinera"
@@ -596,6 +681,7 @@ onMounted(() => {
                                 <option v-for="gasolinera in gasolineras" :key="gasolinera.id" :value="String(gasolinera.id)">{{ gasolinera.nombre }}</option>
                             </select>
                             <p v-if="form.errors.gasolinera_id" class="mt-1.5 text-xs text-red-600">{{ form.errors.gasolinera_id }}</p>
+                            <p class="mt-1.5 text-xs text-[#706A7A]">La tarifa vigente se selecciona automáticamente según la estación y los precios activos.</p>
                         </div>
                         <div>
                             <label for="orden-vigencia" class="mb-1.5 block text-sm font-semibold text-[#24212D]">Vigencia</label>
@@ -614,25 +700,16 @@ onMounted(() => {
                     </div>
 
                     <div class="space-y-3">
-                        <div class="rounded-xl border px-4 py-4 text-sm" :class="readinessErrors.length ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-900'" role="status">
-                            <p class="font-bold">Validaciones previas</p>
-                            <ul class="mt-2 grid gap-1.5 sm:grid-cols-2">
-                                <li v-for="check in readinessChecks" :key="check.label" class="flex items-start gap-2">
-                                    <span :class="check.valid ? 'text-emerald-700' : 'text-amber-700'" aria-hidden="true">{{ check.valid ? '✓' : '•' }}</span>
-                                    <span>{{ check.valid ? check.label : check.error }}</span>
-                                </li>
-                            </ul>
-                        </div>
-                        <p v-if="form.errors.readiness && readinessErrors.length" class="text-sm text-rose-700" role="alert">{{ form.errors.readiness }}</p>
+                        <p v-if="form.errors.readiness" class="text-sm text-rose-700" role="alert">{{ form.errors.readiness }}</p>
                         <div class="flex items-center justify-between gap-3">
-                            <h3 class="text-sm font-bold text-[#24212D]">Líneas de combustible autorizadas</h3>
+                            <h3 class="text-sm font-bold text-[#24212D]">Vehículos y montos autorizados</h3>
                             <button
-                                v-if="form.detalles.length < 2 && form.detalles.length > 0"
+                                v-if="canAddVehicle && form.detalles.length < 2"
                                 type="button"
                                 class="rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] hover:bg-[#EEE7FA]"
                                 @click="addDetalle"
                             >
-                                + Agregar destino
+                                + Agregar vehículo
                             </button>
                         </div>
                         <p v-if="form.errors.detalles" class="text-xs text-red-600">{{ form.errors.detalles }}</p>
@@ -642,7 +719,7 @@ onMounted(() => {
                                     {{ detalle.tipo_destino === 'vehiculo' ? 'Vehículo · Diésel' : 'MGP · Gasolina' }}
                                 </p>
                                 <button
-                                    v-if="form.detalles.length > 1"
+                                    v-if="detalle.tipo_destino === 'vehiculo' && form.detalles.length > 1"
                                     type="button"
                                     class="text-xs font-semibold text-red-600 hover:text-red-800"
                                     @click="removeDetalle(index)"
@@ -691,6 +768,17 @@ onMounted(() => {
                                 class="w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm text-[#24212D] outline-none focus:border-[#6042A6]"
                                 @input="estimateLine(index)"
                             >
+                            <div class="mt-2 flex flex-wrap gap-2" aria-label="Montos rápidos">
+                                <button
+                                    v-for="amount in [100, 200, 500, 1000, 1500]"
+                                    :key="amount"
+                                    type="button"
+                                    class="rounded-lg border border-[#E5E0EB] px-3 py-1.5 text-xs font-semibold text-[#6042A6] transition hover:border-[#6042A6] hover:bg-[#EEE7FA]"
+                                    @click="setQuickAmount(detalle, index, amount)"
+                                >
+                                    L {{ amount.toLocaleString('es-HN') }}
+                                </button>
+                            </div>
                             <p v-if="form.errors[`detalles.${index}.monto`]" class="mt-1 text-xs text-red-600">{{ form.errors[`detalles.${index}.monto`] }}</p>
                             <div v-if="estimates[index]?.loading" class="mt-3 rounded-lg bg-[#FAF9FC] px-3 py-2 text-xs text-[#706A7A]">
                                 Calculando al precio vigente…
@@ -728,6 +816,10 @@ onMounted(() => {
                                 </p>
                             </div>
                         </article>
+                        <div class="flex items-center justify-between rounded-xl bg-[#EEE7FA]/60 px-4 py-3">
+                            <span class="text-sm font-semibold text-[#342052]">Total de la orden (L)</span>
+                            <span class="text-lg font-bold text-[#342052]">{{ formatCurrency(totalOrder) }}</span>
+                        </div>
                     </div>
 
                     <div class="flex flex-col-reverse gap-3 border-t border-[#E5E0EB] pt-5 sm:flex-row sm:justify-end">
@@ -736,7 +828,7 @@ onMounted(() => {
                         </button>
                         <button
                             type="submit"
-                            :disabled="form.processing || !canOperate || !solicitudesPendientes.length || readinessErrors.length > 0"
+                            :disabled="form.processing || !canOperate || !solicitudesPendientes.length"
                             class="rounded-xl bg-[#6042A6] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#342052] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {{ form.processing ? 'Emitiendo...' : 'Emitir Orden' }}

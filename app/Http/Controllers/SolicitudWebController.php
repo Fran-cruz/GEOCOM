@@ -17,7 +17,11 @@ class SolicitudWebController extends Controller
             'tipo_destino' => ['nullable', 'in:vehiculo,mgp,ambos'],
             'actividad' => ['nullable', 'string', 'max:255'],
         ]);
-        $solicitudes = $api->get('/solicitudes', [...$filters, 'per_page' => 15])->json();
+        $solicitudes = $api->get('/solicitudes', [
+            ...$filters,
+            'per_page' => 15,
+            'page' => $request->integer('page', 1),
+        ])->json();
         $solicitudIds = array_column(GeocomApiData::records($solicitudes), 'id');
         $orders = $solicitudIds
             ? GeocomApiData::records($api->get('/ordenes', [
@@ -35,15 +39,9 @@ class SolicitudWebController extends Controller
         return Inertia::render('Solicitudes/Index', [
             'solicitudes' => GeocomApiData::paginate($solicitudes, 15),
             'filtros' => $filters,
-            'conductores' => GeocomApiData::records(
-                $api->get('/conductores', ['per_page' => 100])->json()
-            ),
-            'gasolineras' => GeocomApiData::records(
-                $api->get('/gasolineras', ['per_page' => 100])->json()
-            ),
-            'vehiculos' => GeocomApiData::records(
-                $api->get('/vehiculos', ['per_page' => 100])->json()
-            ),
+            'conductores' => GeocomApiData::allRecords($api, '/conductores', ['per_page' => 100]),
+            'gasolineras' => GeocomApiData::allRecords($api, '/gasolineras', ['per_page' => 100]),
+            'vehiculos' => GeocomApiData::allRecords($api, '/vehiculos', ['per_page' => 100]),
             'ordenesPorSolicitud' => $orderByRequest,
         ]);
     }

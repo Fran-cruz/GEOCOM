@@ -35,7 +35,7 @@ function submit() {
 
                 <div class="brand-panel__content">
                     <div class="brand-panel__message">
-                        <span class="eyebrow">PORTAL INSTITUCIONAL</span>
+                        <span class="eyebrow">GESTIÓN DE COMBUSTIBLE</span>
                         <h1>La gestión de tu equipo, en un solo lugar.</h1>
                         <p>
                             Accede a las herramientas y la información que necesitas

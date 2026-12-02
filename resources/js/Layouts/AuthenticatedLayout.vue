@@ -1,5 +1,5 @@
 <script setup>
-import { Link, router, usePage } from '@inertiajs/vue3';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const page = usePage();
@@ -7,6 +7,15 @@ const mobileMenuOpen = ref(false);
 const profileOpen = ref(false);
 const interfaceScale = ref('normal');
 const user = computed(() => page.props.auth?.user);
+const profileForm = useForm({ nombre: '', correo: '', telefono: '', contrasena_actual: '' });
+const passwordForm = useForm({
+    contrasena_actual: '',
+    contrasena: '',
+    contrasena_confirmation: '',
+});
+const canEditPhone = computed(() => userRoles.value.includes('conductor'));
+const emailChanged = computed(() => profileForm.correo.trim().toLocaleLowerCase()
+    !== String(user.value?.email || '').trim().toLocaleLowerCase());
 const canConsult = computed(() => Boolean(page.props.auth?.can_consult));
 const canOperate = computed(() => Boolean(page.props.auth?.can_operate));
 const flash = computed(() => page.props.flash || {});
@@ -32,8 +41,6 @@ const navigation = computed(() => [
     { label: 'Vehículos', href: '/vehiculos', short: 'V' },
     { label: 'Gasolineras', href: '/gasolineras', short: 'G' },
     { label: 'Reportes', href: '/reportes', short: 'R' },
-    { label: 'Cierre Contable', href: '/cierre-contable', short: 'CC', roles: ['admin', 'contabilidad'] },
-    { label: 'Auditoría', href: '/auditoria', short: 'A', roles: ['admin', 'supervisor'] },
     { label: 'Tarifas', href: '/combustibles', short: 'T' },
 ].filter((item) => !item.roles || item.roles.includes(user.value?.rol)));
 
@@ -62,7 +69,31 @@ const closeMobileMenu = () => {
 
 const openProfile = () => {
     closeMobileMenu();
+    profileForm.clearErrors();
+    profileForm.nombre = user.value?.name || '';
+    profileForm.correo = user.value?.email || '';
+    profileForm.telefono = user.value?.telefono || '';
+    profileForm.contrasena_actual = '';
+    passwordForm.reset();
+    passwordForm.clearErrors();
     profileOpen.value = true;
+};
+
+const saveProfile = () => {
+    profileForm.transform((data) => {
+        const { telefono, ...profile } = data;
+        return canEditPhone.value ? data : profile;
+    }).put('/perfil', {
+        preserveScroll: true,
+        onSuccess: () => { profileForm.contrasena_actual = ''; },
+    });
+};
+
+const savePassword = () => {
+    passwordForm.put('/perfil/contrasena', {
+        preserveScroll: true,
+        onSuccess: () => passwordForm.reset(),
+    });
 };
 
 const setInterfaceScale = (scale) => {
@@ -120,7 +151,7 @@ watch(currentPath, closeMobileMenu);
                         alt="GESTCOM"
                         class="h-14 w-auto max-w-20 shrink-0 object-contain brightness-0 invert"
                     >
-                    <span class="max-w-28 text-xs leading-5 tracking-wide text-white/75">Gestión institucional</span>
+                    <span class="max-w-28 text-xs leading-5 tracking-wide text-white/75">Gestión de combustible</span>
                 </Link>
                 <button
                     type="button"
@@ -189,7 +220,7 @@ watch(currentPath, closeMobileMenu);
                         </svg>
                     </div>
                 </button>
-                <p class="mt-4 px-1 text-xs tracking-wide text-white/45">GESTCOM · Portal institucional</p>
+                <p class="mt-4 px-1 text-xs tracking-wide text-white/45">GESTCOM · Gestión de combustible</p>
             </div>
         </aside>
 
@@ -210,7 +241,7 @@ watch(currentPath, closeMobileMenu);
                         </button>
                         <div class="min-w-0">
                             <span class="inline-flex rounded-full bg-[#EEE7FA] px-2.5 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#6042A6]">
-                                Portal institucional
+                                Gestión de combustible
                             </span>
                             <p class="mt-1 truncate text-base font-semibold text-[#24212D]">
                                 {{ user ? `Bienvenido, ${user.name}` : 'Bienvenido a GESTCOM' }}
@@ -291,43 +322,82 @@ watch(currentPath, closeMobileMenu);
                     </button>
                 </header>
 
-                <div class="grid gap-6 px-6 py-6 sm:px-8 md:grid-cols-2">
-                    <section class="space-y-4" aria-labelledby="profile-data-title">
+                <div class="space-y-6 px-6 py-6 sm:px-8">
+                    <form class="space-y-4" aria-labelledby="profile-data-title" @submit.prevent="saveProfile">
                         <div>
-                            <h3 id="profile-data-title" class="text-base font-semibold text-[#24212D]">Datos de la sesión</h3>
-                            <p class="mt-1 text-sm text-[#706A7A]">Información de la cuenta autenticada.</p>
+                            <h3 id="profile-data-title" class="text-base font-semibold text-[#24212D]">Mi perfil</h3>
+                            <p class="mt-1 text-sm text-[#706A7A]">Los cambios se guardan en tu cuenta de GEOCOM.</p>
                         </div>
-                        <dl class="space-y-3 rounded-xl border border-[#E5E0EB] bg-[#FAF9FC] p-4">
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-[#706A7A]">Nombre</dt>
-                                <dd class="mt-1 break-words text-sm font-medium text-[#24212D]">{{ user?.name || '—' }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-[#706A7A]">Correo</dt>
-                                <dd class="mt-1 break-words text-sm font-medium text-[#24212D]">{{ user?.email || '—' }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-xs font-semibold uppercase tracking-wide text-[#706A7A]">Rol / roles asignados</dt>
-                                <dd class="mt-2 flex flex-wrap gap-2">
-                                    <span
-                                        v-for="role in userRoles"
-                                        :key="role"
-                                        class="rounded-full bg-[#EEE7FA] px-3 py-1 text-xs font-semibold text-[#6042A6]"
-                                    >
-                                        {{ ({ admin: 'Administrador', supervisor: 'Supervisor', contabilidad: 'Contabilidad' })[String(role).toLocaleLowerCase()] || role }}
-                                    </span>
-                                    <span v-if="userRoles.length === 0" class="text-sm text-[#706A7A]">Sin rol informado</span>
-                                </dd>
-                            </div>
-                        </dl>
-                    </section>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <label class="text-sm font-medium text-[#24212D]">
+                                Nombre
+                                <input v-model="profileForm.nombre" required minlength="2" maxlength="100" autocomplete="name" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <span v-if="profileForm.errors.nombre" class="mt-1 block text-xs text-rose-700">{{ profileForm.errors.nombre }}</span>
+                            </label>
+                            <label class="text-sm font-medium text-[#24212D]">
+                                Correo electrónico
+                                <input v-model="profileForm.correo" required type="email" maxlength="254" autocomplete="email" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <span v-if="profileForm.errors.correo" class="mt-1 block text-xs text-rose-700">{{ profileForm.errors.correo }}</span>
+                            </label>
+                            <label class="text-sm font-medium text-[#24212D]">
+                                Número de teléfono
+                                <input v-model="profileForm.telefono" type="tel" maxlength="20" :disabled="!canEditPhone" autocomplete="tel" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6] disabled:bg-slate-100 disabled:text-slate-500">
+                                <span v-if="profileForm.errors.telefono" class="mt-1 block text-xs text-rose-700">{{ profileForm.errors.telefono }}</span>
+                                <span v-if="!canEditPhone" class="mt-1 block text-xs text-[#706A7A]">GEOCOM solo permite editar el teléfono de perfiles con ficha de conductor.</span>
+                            </label>
+                            <label v-if="emailChanged" class="text-sm font-medium text-[#24212D]">
+                                Contraseña actual para confirmar el cambio de correo
+                                <input v-model="profileForm.contrasena_actual" required type="password" autocomplete="current-password" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <span v-if="profileForm.errors.contrasena_actual" class="mt-1 block text-xs text-rose-700">{{ profileForm.errors.contrasena_actual }}</span>
+                            </label>
+                        </div>
+                        <p v-if="profileForm.errors.api" role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{{ profileForm.errors.api }}</p>
+                        <button type="submit" :disabled="profileForm.processing" class="rounded-lg bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#342052] disabled:opacity-50">
+                            {{ profileForm.processing ? 'Guardando…' : 'Guardar perfil' }}
+                        </button>
+                    </form>
 
-                    <section class="space-y-4" aria-labelledby="visual-settings-title">
-                        <div>
-                            <h3 id="visual-settings-title" class="text-base font-semibold text-[#24212D]">Preferencias visuales</h3>
-                            <p class="mt-1 text-sm text-[#706A7A]">Se guardan en este navegador.</p>
-                        </div>
-                        <div class="space-y-4 rounded-xl border border-[#E5E0EB] bg-[#FAF9FC] p-4">
+                    <div class="grid gap-6 border-t border-[#E5E0EB] pt-6 md:grid-cols-2">
+                        <form class="space-y-4" aria-labelledby="password-title" @submit.prevent="savePassword">
+                            <div>
+                                <h3 id="password-title" class="text-base font-semibold text-[#24212D]">Cambiar contraseña</h3>
+                                <p class="mt-1 text-sm text-[#706A7A]">Confirma tu contraseña actual para continuar.</p>
+                            </div>
+                            <label class="block text-sm font-medium text-[#24212D]">
+                                Contraseña actual
+                                <input v-model="passwordForm.contrasena_actual" required type="password" autocomplete="current-password" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <span v-if="passwordForm.errors.contrasena_actual" class="mt-1 block text-xs text-rose-700">{{ passwordForm.errors.contrasena_actual }}</span>
+                            </label>
+                            <label class="block text-sm font-medium text-[#24212D]">
+                                Nueva contraseña
+                                <input v-model="passwordForm.contrasena" required minlength="8" maxlength="128" type="password" autocomplete="new-password" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <span v-if="passwordForm.errors.contrasena" class="mt-1 block text-xs text-rose-700">{{ passwordForm.errors.contrasena }}</span>
+                            </label>
+                            <label class="block text-sm font-medium text-[#24212D]">
+                                Confirmar nueva contraseña
+                                <input v-model="passwordForm.contrasena_confirmation" required minlength="8" maxlength="128" type="password" autocomplete="new-password" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <span v-if="passwordForm.errors.contrasena_confirmation" class="mt-1 block text-xs text-rose-700">{{ passwordForm.errors.contrasena_confirmation }}</span>
+                            </label>
+                            <p v-if="passwordForm.errors.api" role="alert" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{{ passwordForm.errors.api }}</p>
+                            <button type="submit" :disabled="passwordForm.processing" class="rounded-lg border border-[#6042A6] px-4 py-2.5 text-sm font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA] disabled:opacity-50">
+                                {{ passwordForm.processing ? 'Actualizando…' : 'Actualizar contraseña' }}
+                            </button>
+                        </form>
+
+                        <section class="space-y-4" aria-labelledby="visual-settings-title">
+                            <div>
+                                <h3 id="visual-settings-title" class="text-base font-semibold text-[#24212D]">Preferencias y roles</h3>
+                                <p class="mt-1 text-sm text-[#706A7A]">El tamaño de texto se guarda en este navegador.</p>
+                            </div>
+                            <div class="space-y-4 rounded-xl border border-[#E5E0EB] bg-[#FAF9FC] p-4">
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-wide text-[#706A7A]">Roles asignados</p>
+                                    <div class="mt-2 flex flex-wrap gap-2">
+                                        <span v-for="role in userRoles" :key="role" class="rounded-full bg-[#EEE7FA] px-3 py-1 text-xs font-semibold text-[#6042A6]">
+                                            {{ ({ admin: 'Administrador', supervisor: 'Supervisor', contabilidad: 'Contabilidad' })[String(role).toLocaleLowerCase()] || role }}
+                                        </span>
+                                    </div>
+                                </div>
                             <div class="flex items-center justify-between gap-3">
                                 <span class="text-sm font-medium text-[#24212D]">Tema</span>
                                 <span class="rounded-full border border-[#E5E0EB] bg-white px-3 py-1 text-xs font-medium text-[#706A7A]">
@@ -362,7 +432,8 @@ watch(currentPath, closeMobileMenu);
                                 </div>
                             </fieldset>
                         </div>
-                    </section>
+                        </section>
+                    </div>
                 </div>
             </section>
         </div>

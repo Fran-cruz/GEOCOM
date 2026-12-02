@@ -1,6 +1,6 @@
 <script setup>
 import { useForm, router, usePage } from '@inertiajs/vue3';
-import { onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -30,12 +30,25 @@ watch(filters, (values) => {
     }, 250);
 });
 onBeforeUnmount(() => window.clearTimeout(filterTimer));
+onMounted(() => window.addEventListener('keydown', closePhotoPreviewOnEscape));
+onBeforeUnmount(() => window.removeEventListener('keydown', closePhotoPreviewOnEscape));
 
-const photoUrl = (vehiculo) => vehiculo.foto_url
-    || mediaUrl(vehiculo.foto_ruta, page.props.server_url);
-const hideVehiclePhoto = (event) => {
+const photoPreview = ref(null);
+const unavailablePhotos = ref(new Set());
+const photoUrl = (vehiculo) => {
+    const path = vehiculo.foto_url || vehiculo.foto_ruta;
+    if (!path) return '';
+    if (/^https?:\/\//i.test(path) || /^\/vehiculos\/\d+\/foto(?:\?|$)/.test(path)) return path;
+    return mediaUrl(path, page.props.server_url);
+};
+const photoAvailable = (vehiculo) => Boolean(photoUrl(vehiculo))
+    && !unavailablePhotos.value.has(String(vehiculo.id));
+const hideVehiclePhoto = (event, vehiculo) => {
     hideBrokenImage(event);
-    event.currentTarget.parentElement.hidden = true;
+    unavailablePhotos.value.add(String(vehiculo.id));
+};
+const closePhotoPreviewOnEscape = (event) => {
+    if (event.key === 'Escape') photoPreview.value = null;
 };
 const formVisible = ref(false);
 const editingVehiculo = ref(null);
@@ -279,24 +292,23 @@ const deleteVehiculo = (vehiculo) => {
                         <tbody class="divide-y divide-slate-100">
                             <tr v-for="vehiculo in vehiculos.data" :key="vehiculo.id" class="hover:bg-slate-50">
                                 <td class="px-5 py-3">
-                                    <div class="relative grid h-12 w-16 place-items-center overflow-hidden rounded-lg bg-slate-100 text-[10px] font-medium text-slate-400">
-                                        <span aria-hidden="true">Sin foto</span>
-                                        <a
-                                            v-if="photoUrl(vehiculo)"
-                                            :href="photoUrl(vehiculo)"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            class="absolute inset-0"
-                                            :aria-label="`Abrir foto de ${vehiculo.placa} en una pestaña nueva`"
-                                        >
+                                    <button
+                                        v-if="photoAvailable(vehiculo)"
+                                        type="button"
+                                        class="relative grid h-12 w-16 place-items-center overflow-hidden rounded-lg bg-slate-100 text-[10px] font-medium text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                                        :aria-label="`Ampliar foto de ${vehiculo.placa}`"
+                                        @click="photoPreview = { url: photoUrl(vehiculo), placa: vehiculo.placa }"
+                                    >
                                             <img
                                                 :src="photoUrl(vehiculo)"
                                                 :alt="`Foto de ${vehiculo.placa}`"
                                                 class="h-full w-full object-cover"
-                                                @error="hideVehiclePhoto"
+                                                @error="hideVehiclePhoto($event, vehiculo)"
                                             >
-                                        </a>
-                                    </div>
+                                    </button>
+                                    <span v-else class="grid h-12 w-16 place-items-center rounded-lg bg-slate-100 px-1 text-center text-[10px] font-medium text-slate-400">
+                                        Sin foto
+                                    </span>
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-semibold text-slate-900">{{ vehiculo.placa }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ vehiculo.marca }}</td>
@@ -343,5 +355,28 @@ const deleteVehiculo = (vehiculo) => {
                 </div>
             </section>
         </section>
+        <div
+            v-if="photoPreview"
+            class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-4 sm:p-8"
+            role="dialog"
+            aria-modal="true"
+            :aria-label="`Foto ampliada del vehículo ${photoPreview.placa}`"
+            @click.self="photoPreview = null"
+        >
+            <button
+                type="button"
+                class="absolute right-4 top-4 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-slate-900 shadow-lg transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                aria-label="Cerrar vista previa"
+                @click="photoPreview = null"
+            >
+                Cerrar
+            </button>
+            <img
+                :src="photoPreview.url"
+                :alt="`Foto del vehículo ${photoPreview.placa}`"
+                class="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
+                @click.stop
+            >
+        </div>
     </AuthenticatedLayout>
 </template>

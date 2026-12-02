@@ -33,6 +33,7 @@ class ReporteWebController extends Controller
             'estado' => $filters['estado'] ?? null,
             'vehiculo_id' => $filters['vehiculo_id'] ?? null,
             'per_page' => 15,
+            'page' => $request->integer('page', 1),
         ])])->json();
 
         return Inertia::render('Reportes/Index', [
@@ -45,9 +46,9 @@ class ReporteWebController extends Controller
             'por_vehiculo' => $summary['por_vehiculo'] ?? [],
             'top_conductores' => $summary['top_conductores'] ?? $byDriver,
             'top_gasolineras' => $summary['top_gasolineras'] ?? $byStation,
-            'conductores' => GeocomApiData::records($api->get('/conductores', ['per_page' => 100])->json()),
-            'gasolineras' => GeocomApiData::records($api->get('/gasolineras', ['per_page' => 100])->json()),
-            'vehiculos' => GeocomApiData::records($api->get('/vehiculos', ['per_page' => 100])->json()),
+            'conductores' => GeocomApiData::allRecords($api, '/conductores', ['per_page' => 100]),
+            'gasolineras' => GeocomApiData::allRecords($api, '/gasolineras', ['per_page' => 100]),
+            'vehiculos' => GeocomApiData::allRecords($api, '/vehiculos', ['per_page' => 100]),
             'ordenes' => GeocomApiData::paginate($orders, 15),
             'export_pdf_url' => route('web.reportes.pdf', $filters),
         ]);

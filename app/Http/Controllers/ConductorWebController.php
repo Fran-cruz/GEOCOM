@@ -5,17 +5,46 @@ namespace App\Http\Controllers;
 use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Inertia\Inertia;
 
 class ConductorWebController extends Controller
 {
-    public function index(GeocomApiClient $api)
+    public function index(Request $request, GeocomApiClient $api)
     {
+        $filters = $request->validate([
+            'buscar' => ['nullable', 'string', 'max:100'],
+            'cargo' => ['nullable', 'string', 'max:100'],
+            'estado' => ['nullable', 'in:activo,inactivo'],
+        ]);
+        $allConductores = collect(GeocomApiData::allRecords($api, '/conductores'));
+        $cargos = $allConductores->pluck('cargo')->filter()->unique()->sort()->values()->all();
+        $search = mb_strtolower(trim($filters['buscar'] ?? ''), 'UTF-8');
+        $filteredConductores = $allConductores->filter(function (array $conductor) use ($filters, $search) {
+            $name = $conductor['usuario']['name'] ?? '';
+            $email = $conductor['usuario']['email'] ?? '';
+            $text = mb_strtolower(implode(' ', [$name, $email, $conductor['telefono'] ?? '']), 'UTF-8');
+            $active = filter_var($conductor['activo'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            return (! $search || str_contains($text, $search))
+                && (! isset($filters['cargo']) || $conductor['cargo'] === $filters['cargo'])
+                && (! isset($filters['estado'])
+                    || ($filters['estado'] === 'activo' ? $active : ! $active));
+        })->values();
+        $currentPage = max(1, $request->integer('page', 1));
+
+        $conductores = new LengthAwarePaginator(
+            $filteredConductores->forPage($currentPage, 15)->values(),
+            $filteredConductores->count(),
+            15,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
         return Inertia::render('Conductores/Index', [
-            'conductores' => GeocomApiData::paginate(
-                $api->get('/conductores', ['per_page' => 15])->json(),
-                15
-            ),
+            'conductores' => $conductores,
+            'filtros' => $filters,
+            'cargos' => $cargos,
         ]);
     }
 

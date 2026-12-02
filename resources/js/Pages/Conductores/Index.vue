@@ -1,6 +1,6 @@
 <script setup>
 import { useForm, router } from '@inertiajs/vue3';
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -10,15 +10,18 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    filtros: { type: Object, default: () => ({}) },
+    cargos: { type: Array, default: () => [] },
 });
 
 const filters = reactive({
-    buscar: '',
-    cargo: '',
-    estado: '',
+    buscar: props.filtros.buscar || '',
+    cargo: props.filtros.cargo || '',
+    estado: props.filtros.estado || '',
 });
 const formVisible = ref(false);
 const editingConductor = ref(null);
+let filterTimer;
 const form = useForm({
     nombre: '',
     correo: '',
@@ -28,35 +31,34 @@ const form = useForm({
 });
 
 const cargoOptions = computed(() => {
-    const cargos = [
-        'tecnico',
-        'tecnico_jefe_cuadrilla',
-        ...(props.conductores.data || []).map((conductor) => conductor.cargo),
-    ];
-
-    return [...new Set(cargos.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    return props.cargos;
 });
 
-const filteredConductores = computed(() => {
-    const search = filters.buscar.trim().toLocaleLowerCase();
-
-    return (props.conductores.data || []).filter((conductor) => {
-        const searchableText = [
-            conductor.usuario?.name,
-            conductor.usuario?.email,
-            conductor.telefono,
-        ].filter(Boolean).join(' ').toLocaleLowerCase();
-        const matchesSearch = !search || searchableText.includes(search);
-        const matchesCargo = !filters.cargo || conductor.cargo === filters.cargo;
-        const isActive = [true, 1, '1', 'true'].includes(conductor.activo);
-        const matchesStatus = !filters.estado
-            || (filters.estado === 'activo' ? isActive : !isActive);
-
-        return matchesSearch && matchesCargo && matchesStatus;
-    });
-});
+const filteredConductores = computed(() => props.conductores.data || []);
 
 const hasFilters = computed(() => Boolean(filters.buscar || filters.cargo || filters.estado));
+
+const applyFilters = () => {
+    const params = Object.fromEntries(
+        Object.entries(filters).filter(([, value]) => value !== ''),
+    );
+    router.get('/conductores', params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
+watch(filters, () => {
+    window.clearTimeout(filterTimer);
+    filterTimer = window.setTimeout(applyFilters, 250);
+});
+watch(() => props.filtros, (value) => {
+    filters.buscar = value.buscar || '';
+    filters.cargo = value.cargo || '';
+    filters.estado = value.estado || '';
+}, { deep: true });
+onBeforeUnmount(() => window.clearTimeout(filterTimer));
 
 const cargoLabel = (cargo) => ({
     tecnico: 'Técnico',
@@ -302,7 +304,7 @@ const deleteConductor = (conductor) => {
                     </div>
                 </div>
                 <p class="mt-3 text-xs text-slate-500" aria-live="polite">
-                    {{ filteredConductores.length }} de {{ conductores.data.length }} conductores en esta página
+                    {{ conductores.total }} conductores coinciden con los filtros
                 </p>
             </section>
 

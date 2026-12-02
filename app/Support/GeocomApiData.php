@@ -2,11 +2,28 @@
 
 namespace App\Support;
 
+use App\Services\GeocomApiClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class GeocomApiData
 {
+    public static function allRecords(GeocomApiClient $api, string $path, array $query = []): array
+    {
+        $records = [];
+        $page = 1;
+        $lastPage = 1;
+
+        do {
+            $payload = $api->get($path, [...$query, 'page' => $page])->json();
+            $records = [...$records, ...self::records($payload)];
+            $lastPage = (int) ($payload['last_page'] ?? $payload['meta']['last_page'] ?? 1);
+            $page++;
+        } while ($page <= $lastPage);
+
+        return $records;
+    }
+
     public static function records($payload): array
     {
         if (! is_array($payload)) {

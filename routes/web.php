@@ -1,8 +1,6 @@
 <?php
 
 use App\Http\Controllers\ConductorWebController;
-use App\Http\Controllers\AuditoriaController;
-use App\Http\Controllers\CierreContableController;
 use App\Http\Controllers\CombustibleWebController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GasolineraWebController;
@@ -22,6 +20,8 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware(['auth', 'can:web_consulta'])->group(function () {
     Route::post('/logout', [AuthWebController::class, 'logout'])->name('logout');
+    Route::put('/perfil', [AuthWebController::class, 'updateProfile'])->name('web.profile.update');
+    Route::put('/perfil/contrasena', [AuthWebController::class, 'updatePassword'])->name('web.profile.password');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('/solicitudes', [SolicitudWebController::class, 'index'])->name('web.solicitudes.index');
@@ -35,23 +35,15 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
     Route::get('/reportes', [ReporteWebController::class, 'index'])->name('web.reportes.index');
     Route::get('/reportes/exportar-pdf', [ReporteWebController::class, 'exportarPdf'])
         ->name('web.reportes.pdf');
-    Route::get('/cierre-contable', [CierreContableController::class, 'index'])
+    Route::any('/cierre-contable/{path?}', fn () => redirect('/dashboard'))
+        ->where('path', '.*')
         ->name('web.cierre-contable.index');
-    Route::get('/auditoria', [AuditoriaController::class, 'index'])
+    Route::get('/auditoria', fn () => redirect('/dashboard'))
         ->name('web.auditoria.index');
     Route::get('/combustibles', [CombustibleWebController::class, 'index'])
         ->name('web.combustibles.index');
 
-    Route::middleware('can:contabilidad')->group(function () {
-        Route::put('/cierre-contable/detalles/{detalleId}', [CierreContableController::class, 'guardar'])
-            ->name('web.cierre-contable.guardar');
-        Route::post('/cierre-contable/detalles/{detalleId}/cerrar', [CierreContableController::class, 'cerrar'])
-            ->name('web.cierre-contable.cerrar');
-    });
-
     Route::middleware('can:web_operativo')->group(function () {
-        Route::post('/cierre-contable/detalles/{detalleId}/reabrir', [CierreContableController::class, 'reabrir'])
-            ->name('web.cierre-contable.reabrir');
         Route::put('/combustibles/{id}', [CombustibleWebController::class, 'actualizar'])
             ->name('web.combustibles.actualizar');
 
@@ -75,5 +67,10 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
         Route::put('/gasolineras/{id}', [GasolineraWebController::class, 'update'])->name('web.gasolineras.update');
         Route::delete('/gasolineras/{id}', [GasolineraWebController::class, 'destroy'])->name('web.gasolineras.destroy');
 
+    });
+
+    Route::middleware('can:contabilidad')->group(function () {
+        Route::put('/cierre-contable/detalles/{detalleId}', fn () => redirect('/dashboard'));
+        Route::post('/cierre-contable/detalles/{detalleId}/cerrar', fn () => redirect('/dashboard'));
     });
 });

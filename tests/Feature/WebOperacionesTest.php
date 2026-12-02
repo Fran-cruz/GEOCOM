@@ -84,6 +84,74 @@ class WebOperacionesTest extends TestCase
         });
     }
 
+    public function test_history_list_proxies_send_the_requested_page_to_railway(): void
+    {
+        $this->fakeGeocomApi();
+        $this->signInToPortal();
+
+        $this->get('/ordenes?page=2')->assertOk();
+        $this->get('/solicitudes?page=3')->assertOk();
+        $this->get('/gasolineras?page=4')->assertOk();
+        $this->get('/reportes?page=5')->assertOk();
+
+        foreach ([
+            ['/api/ordenes', '2'],
+            ['/api/solicitudes', '3'],
+            ['/api/gasolineras', '4'],
+            ['/api/ordenes', '5'],
+        ] as [$path, $page]) {
+            Http::assertSent(function (Request $request) use ($path, $page) {
+                $query = [];
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path)
+                    && (string) ($query['page'] ?? '') === $page;
+            });
+        }
+    }
+
+    public function test_conductor_filters_search_all_api_pages_before_paginating(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path !== 'conductores') {
+                return null;
+            }
+
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $page = (int) ($query['page'] ?? 1);
+            $records = $page === 1
+                ? array_map(fn ($id) => [
+                    'id' => $id,
+                    'cargo' => 'operador',
+                    'activo' => true,
+                    'usuario' => ['name' => "Conductor {$id}", 'email' => "conductor{$id}@example.test"],
+                ], range(1, 15))
+                : [[
+                    'id' => 16,
+                    'cargo' => 'operador',
+                    'activo' => true,
+                    'telefono' => '9999-0000',
+                    'usuario' => ['name' => 'Conductor especial', 'email' => 'especial@example.test'],
+                ]];
+
+            return Http::response([
+                'data' => $records,
+                'current_page' => $page,
+                'last_page' => 2,
+                'per_page' => 15,
+                'total' => 16,
+            ]);
+        });
+        $this->signInToPortal();
+
+        $this->get('/conductores?buscar=especial&cargo=operador&estado=activo')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('conductores.total', 1)
+                ->where('conductores.data.0.id', 16)
+                ->where('filtros.buscar', 'especial'));
+    }
+
     public function test_estimate_and_vehicle_validation_use_railway_response(): void
     {
         $this->fakeGeocomApi(function (Request $request, string $path) {

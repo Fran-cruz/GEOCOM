@@ -29,18 +29,22 @@ class OrdenWebController extends Controller
             GeocomApiData::records($api->get('/combustibles')->json()),
             fn ($price) => in_array($price['combustible'] ?? '', ['regular', 'super', 'diesel'], true)
         ));
-        $orders = $api->get('/ordenes', [...$filters, 'per_page' => 15])->json();
-        $requests = GeocomApiData::records($api->get('/solicitudes', [
+        $orders = $api->get('/ordenes', [
+            ...$filters,
+            'per_page' => 15,
+            'page' => $request->integer('page', 1),
+        ])->json();
+        $requests = GeocomApiData::allRecords($api, '/solicitudes', [
             'estado' => 'pendiente',
             'per_page' => 100,
-        ])->json());
+        ]);
 
         return Inertia::render('Ordenes/Index', [
             'ordenes' => GeocomApiData::paginate($orders, 15),
             'filtros' => $filters,
-            'conductores' => GeocomApiData::records($api->get('/conductores', ['per_page' => 100])->json()),
-            'gasolineras' => GeocomApiData::records($api->get('/gasolineras', ['per_page' => 100])->json()),
-            'vehiculos' => GeocomApiData::records($api->get('/vehiculos', ['per_page' => 100])->json()),
+            'conductores' => GeocomApiData::allRecords($api, '/conductores', ['per_page' => 100]),
+            'gasolineras' => GeocomApiData::allRecords($api, '/gasolineras', ['per_page' => 100]),
+            'vehiculos' => GeocomApiData::allRecords($api, '/vehiculos', ['per_page' => 100]),
             'solicitudesPendientes' => $requests,
             'preciosVigentes' => $fuelPrices,
         ]);

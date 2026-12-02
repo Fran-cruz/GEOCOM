@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Web;
 use App\Auth\GeocomUser;
 use App\Http\Controllers\Controller;
 use App\Services\GeocomApiClient;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -151,6 +153,92 @@ class AuthWebController extends Controller
         return $logoutConfirmed
             ? redirect('/login')->with('success', 'Tu sesión se cerró correctamente.')
             : redirect('/login')->with('error', 'Tu sesión local se cerró, pero GEOCOM no confirmó el cierre remoto.');
+    }
+
+    public function updateProfile(Request $request, GeocomApiClient $api)
+    {
+        $emailChanged = strcasecmp(
+            (string) $request->input('correo'),
+            (string) $request->user()->email
+        ) !== 0;
+        $data = $request->validate([
+            'nombre' => ['required', 'string', 'min:2', 'max:100'],
+            'correo' => ['required', 'email', 'max:254'],
+            'telefono' => ['nullable', 'string', 'max:20'],
+            'contrasena_actual' => [
+                'nullable',
+                'string',
+                Rule::requiredIf($emailChanged),
+            ],
+        ], [
+            'contrasena_actual.required' => 'Ingresa tu contraseña actual para cambiar el correo.',
+        ]);
+        if (! $request->user()->hasRole('conductor')) {
+            unset($data['telefono']);
+        }
+
+        try {
+            $profile = $api->put('/perfil', $data)->json();
+        } catch (ConnectionException $exception) {
+            report($exception);
+
+            return back()->withErrors(['api' => 'No se pudo conectar con GEOCOM. Inténtalo de nuevo.']);
+        } catch (RequestException $exception) {
+            report($exception);
+
+            return back()->withErrors(['api' => 'GEOCOM no pudo actualizar tu perfil. Inténtalo de nuevo más tarde.']);
+        }
+
+        $profile = $profile['data'] ?? $profile['user'] ?? $profile['usuario'] ?? $profile;
+        if (! is_array($profile) || empty($profile['id'])) {
+            return back()->withErrors(['api' => 'GEOCOM respondió sin los datos de perfil esperados.']);
+        }
+
+        $this->syncSessionUser($profile);
+
+        return back()->with('success', 'Tu perfil se actualizó correctamente en GEOCOM.');
+    }
+
+    public function updatePassword(Request $request, GeocomApiClient $api)
+    {
+        $data = $request->validate([
+            'contrasena_actual' => ['required', 'string'],
+            'contrasena' => ['required', 'string', 'min:8', 'max:128', 'different:contrasena_actual'],
+            'contrasena_confirmation' => ['required', 'same:contrasena'],
+        ], [
+            'contrasena_confirmation.same' => 'La confirmación no coincide con la nueva contraseña.',
+            'contrasena_confirmation.required' => 'Confirma la nueva contraseña.',
+        ]);
+
+        try {
+            $api->put('/perfil/contrasena', [
+                'contrasena_actual' => $data['contrasena_actual'],
+                'contrasena' => $data['contrasena'],
+            ]);
+        } catch (ConnectionException $exception) {
+            report($exception);
+
+            return back()->withErrors(['api' => 'No se pudo conectar con GEOCOM. Inténtalo de nuevo.']);
+        } catch (RequestException $exception) {
+            report($exception);
+
+            return back()->withErrors(['api' => 'GEOCOM no pudo actualizar la contraseña. Inténtalo de nuevo más tarde.']);
+        }
+
+        return back()->with('success', 'Tu contraseña se actualizó correctamente en GEOCOM.');
+    }
+
+    private function syncSessionUser(array $profile): void
+    {
+        $currentUser = session('geocom_api_user', []);
+        $mergedProfile = array_merge($currentUser, $profile, [
+            'name' => $profile['name'] ?? $profile['nombre'] ?? $currentUser['name'] ?? '',
+            'email' => $profile['email'] ?? $profile['correo'] ?? $currentUser['email'] ?? '',
+        ]);
+        $updatedUser = $this->normalizeUser($mergedProfile);
+
+        session(['geocom_api_user' => $updatedUser]);
+        Auth::setUser(new GeocomUser($updatedUser));
     }
 
     private function normalizeUser(array $user): array

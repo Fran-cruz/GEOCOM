@@ -5,7 +5,7 @@ export function mediaUrl(path, serverUrl) {
     const base = String(serverUrl || '').replace(/\/+$/, '');
     const relative = String(path).replace(/^\/+/, '');
 
-    if (relative.startsWith('storage/')) return `${base}/${relative}`;
+    if (relative.startsWith('storage/') || relative.startsWith('media/')) return `${base}/${relative}`;
     return `${base}/storage/${relative}`;
 }
 
