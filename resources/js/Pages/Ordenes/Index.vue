@@ -46,6 +46,7 @@ const filterValues = () => ({
     vehiculo_id: new URLSearchParams(page.url.split('?')[1] || '').get('vehiculo_id') || '',
 });
 const filters = reactive(filterValues());
+const hasActiveFilters = computed(() => Object.values(filters).some((value) => String(value || '').trim() !== ''));
 const filterStates = [
     { value: '', label: 'Todos' },
     { value: 'pendiente', label: 'Pendiente' },
@@ -63,19 +64,20 @@ watch(() => page.url, () => {
 });
 
 const applyFilters = () => {
-    router.get('/ordenes', {
-        estado: filters.estado || undefined,
-        conductor_id: filters.conductor_id || undefined,
-        gasolinera_id: filters.gasolinera_id || undefined,
-        desde: filters.desde || undefined,
-        hasta: filters.hasta || undefined,
-        vehiculo_id: filters.vehiculo_id || undefined,
-        buscar: filters.buscar || undefined,
-    }, {
+    window.clearTimeout(searchTimer);
+    const cleanedParams = Object.fromEntries(
+        Object.entries(filters).filter(([, value]) => String(value || '').trim() !== ''),
+    );
+    cleanedParams.page = 1;
+    router.get(route('web.ordenes.index'), cleanedParams, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
     });
+};
+const clearFilters = () => {
+    Object.keys(filters).forEach((key) => { filters[key] = ''; });
+    applyFilters();
 };
 
 const formatCurrency = (amount) => `L ${new Intl.NumberFormat('es-HN', {
@@ -582,6 +584,15 @@ onMounted(() => {
                         >
                     </label>
                 </div>
+                <div v-if="hasActiveFilters" class="flex justify-end border-t border-[#F0EDF3] pt-3">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-[#E5E0EB] px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]/60"
+                        @click="clearFilters"
+                    >
+                        Limpiar filtros
+                    </button>
+                </div>
             </section>
 
             <section class="overflow-hidden rounded-2xl border border-[#E5E0EB] bg-white shadow-sm">
@@ -634,7 +645,7 @@ onMounted(() => {
                     </table>
                 </div>
                 <div class="border-t border-[#E5E0EB] px-5 py-3">
-                    <Pagination :links="ordenes.links || []" />
+                    <Pagination :links="ordenes.links" />
                 </div>
             </section>
         </section>

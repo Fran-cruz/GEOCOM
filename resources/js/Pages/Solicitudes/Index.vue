@@ -45,6 +45,7 @@ const filters = reactive({
     tipo_destino: props.filtros.tipo_destino || '',
     actividad: props.filtros.actividad || '',
 });
+const hasActiveFilters = computed(() => Object.values(filters).some((value) => String(value || '').trim() !== ''));
 const statusOptions = [
     { value: '', label: 'Todas' },
     { value: 'pendiente', label: 'Pendiente' },
@@ -74,16 +75,20 @@ watch(() => page.url, () => {
 });
 
 const applyFilters = () => {
-    router.get('/solicitudes', {
-        estado: filters.estado || undefined,
-        conductor_id: filters.conductor_id || undefined,
-        tipo_destino: filters.tipo_destino || undefined,
-        actividad: filters.actividad || undefined,
-    }, {
+    window.clearTimeout(activityFilterTimer);
+    const cleanedParams = Object.fromEntries(
+        Object.entries(filters).filter(([, value]) => String(value || '').trim() !== ''),
+    );
+    cleanedParams.page = 1;
+    router.get(route('web.solicitudes.index'), cleanedParams, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
     });
+};
+const clearFilters = () => {
+    Object.keys(filters).forEach((key) => { filters[key] = ''; });
+    applyFilters();
 };
 
 let activityFilterTimer;
@@ -206,6 +211,15 @@ const formatDate = (value) => {
                         >
                     </label>
                 </div>
+                <div v-if="hasActiveFilters" class="flex justify-end border-t border-[#F0EDF3] pt-3">
+                    <button
+                        type="button"
+                        class="rounded-lg border border-[#E5E0EB] px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]/60"
+                        @click="clearFilters"
+                    >
+                        Limpiar filtros
+                    </button>
+                </div>
             </section>
 
             <section class="overflow-hidden rounded-2xl border border-[#E5E0EB] bg-white shadow-sm">
@@ -274,7 +288,7 @@ const formatDate = (value) => {
                     </table>
                 </div>
                 <div class="border-t border-[#E5E0EB] px-5 py-3">
-                    <Pagination :links="solicitudes.links || []" />
+                    <Pagination :links="solicitudes.links" />
                 </div>
             </section>
         </section>

@@ -6,7 +6,8 @@ import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 
 const props = defineProps({
-    precios: { type: Object, required: true },
+    precios: { type: [Object, Array], default: () => [] },
+    historial: { type: [Object, Array], default: null },
     precios_vigentes: { type: Array, default: () => [] },
     ultima_vigencia: { type: String, default: null },
     ejecuciones: { type: Array, default: () => [] },
@@ -20,6 +21,27 @@ const filters = reactive({
     ciudad: props.filtros.ciudad || '',
     combustible: props.filtros.combustible || '',
 });
+const historial = computed(() => props.historial ?? props.precios);
+const historialPlano = computed(() => Array.isArray(historial.value));
+const perPage = 10;
+const currentPage = ref(1);
+const historyRecords = computed(() => {
+    const rows = historialPlano.value ? historial.value : (historial.value?.data || []);
+    if (!historialPlano.value) return rows;
+
+    return rows.filter((price) => (!filters.ciudad || price.ciudad === filters.ciudad)
+        && (!filters.combustible || price.combustible === filters.combustible));
+});
+const visibleHistoryRecords = computed(() => {
+    if (!historialPlano.value) return historyRecords.value;
+    const start = (currentPage.value - 1) * perPage;
+    return historyRecords.value.slice(start, start + perPage);
+});
+const localPageCount = computed(() => Math.ceil(historyRecords.value.length / perPage));
+const localPageNumbers = computed(() => Array.from(
+    { length: localPageCount.value },
+    (_, index) => index + 1,
+));
 const editingPrice = ref(null);
 const form = useForm({ precio: '', motivo: '' });
 const fuelTypes = [
@@ -37,8 +59,12 @@ const correctionCount = computed(() => props.revisiones.length);
 const latestExecution = computed(() => props.ejecuciones[0] || null);
 
 watch(filters, (value) => {
-    const params = Object.fromEntries(Object.entries(value).filter(([, item]) => item));
-    router.get('/combustibles', params, {
+    currentPage.value = 1;
+    const cleanedParams = Object.fromEntries(
+        Object.entries(value).filter(([, item]) => String(item || '').trim() !== ''),
+    );
+    cleanedParams.page = 1;
+    router.get(route('web.combustibles.index'), cleanedParams, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -201,7 +227,7 @@ const submitCorrection = () => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="price in precios.data" :key="price.id" class="hover:bg-slate-50/70">
+                            <tr v-for="price in visibleHistoryRecords" :key="price.id" class="hover:bg-slate-50/70">
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">{{ formatDate(price.vigente_desde) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700">{{ cityLabel(price.ciudad) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-slate-800">{{ fuelLabel(price.combustible) }}</td>
@@ -216,13 +242,48 @@ const submitCorrection = () => {
                                     <span v-else class="text-[10px] text-slate-300">—</span>
                                 </td>
                             </tr>
-                            <tr v-if="precios.data.length === 0">
+                            <tr v-if="visibleHistoryRecords.length === 0">
                                 <td colspan="7" class="px-5 py-10 text-center text-sm text-slate-500">No hay tarifas registradas para estos filtros.</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-                <div class="border-t border-slate-100 px-1 pt-3"><Pagination :links="precios.links || []" /></div>
+                <div class="border-t border-slate-100 px-1 pt-3">
+                    <Pagination v-if="!historialPlano" :links="historial.links" />
+                    <nav
+                        v-else-if="localPageCount > 1"
+                        class="mt-4 flex flex-wrap items-center justify-center gap-1"
+                        aria-label="Paginación del historial de tarifas"
+                    >
+                        <button
+                            type="button"
+                            :disabled="currentPage === 1"
+                            class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            @click="currentPage = Math.max(1, currentPage - 1)"
+                        >
+                            Anterior
+                        </button>
+                        <button
+                            v-for="number in localPageNumbers"
+                            :key="number"
+                            type="button"
+                            class="min-w-10 rounded-lg border px-3 py-2 text-sm transition"
+                            :class="currentPage === number ? 'border-[#6042A6] bg-[#6042A6] font-semibold text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'"
+                            :aria-current="currentPage === number ? 'page' : undefined"
+                            @click="currentPage = number"
+                        >
+                            {{ number }}
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="currentPage === localPageCount"
+                            class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            @click="currentPage = Math.min(localPageCount, currentPage + 1)"
+                        >
+                            Siguiente
+                        </button>
+                    </nav>
+                </div>
             </section>
 
             <section class="grid gap-5 xl:grid-cols-2">
