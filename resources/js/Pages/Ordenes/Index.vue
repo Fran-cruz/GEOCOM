@@ -616,7 +616,7 @@ onMounted(() => {
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-bold text-[#6042A6]">
                                     <a
                                         :href="`/ordenes/${orden.id}`"
-                                        class="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-[#5B3E9E] transition-all hover:bg-[#6042A6] hover:!text-white"
+                                        class="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-bold !text-[#4E338E] transition-colors hover:bg-[#6042A6] hover:!text-white"
                                     >
                                         {{ orden.numero_orden || `Orden #${orden.id}` }}
                                     </a>
@@ -634,7 +634,7 @@ onMounted(() => {
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
                                     <a
                                         :href="`/ordenes/${orden.id}`"
-                                        class="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-[#5B3E9E] transition-all hover:bg-[#6042A6] hover:!text-white"
+                                        class="inline-flex items-center justify-center rounded-full bg-[#6042A6] px-4 py-1.5 text-xs font-bold !text-white shadow-sm transition-colors hover:bg-[#4E338E]"
                                     >
                                         Ver detalles
                                     </a>

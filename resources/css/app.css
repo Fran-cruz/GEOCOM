@@ -108,6 +108,12 @@
     main a[class*="bg-[#6042A6]"]:hover {
         background-image: linear-gradient(to right, #543896, #432B7C);
     }
+
+    main a[class*="bg-[#6042A6]"],
+    main a[class~="bg-purple-600"],
+    main a[class~="bg-purple-700"] {
+        color: #fff !important;
+    }
 }
 
 .page-enter-active,
