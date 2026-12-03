@@ -198,6 +198,54 @@ class WebOperacionesTest extends TestCase
         });
     }
 
+    public function test_order_show_merges_detail_and_list_data_and_computes_total_and_expiration(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path === 'ordenes/42') {
+                return Http::response(['data' => [
+                    'id' => 42,
+                    'estado' => 'pendiente',
+                    'fecha_vencimiento' => now()->subDay()->toDateTimeString(),
+                    'monto_total' => 0,
+                    'detalles' => [],
+                ]]);
+            }
+            if ($path === 'ordenes' && $request->method() === 'GET') {
+                return Http::response(['data' => [[
+                    'id' => 42,
+                    'conductor' => ['id' => 3, 'nombre' => 'Ana'],
+                    'gasolinera' => ['id' => 5, 'nombre' => 'Central'],
+                    'solicitud' => ['id' => 8],
+                    'fecha_emision' => '2026-12-01',
+                    'fecha_vencimiento' => now()->subDay()->toDateTimeString(),
+                    'detalles' => [['id' => 9, 'monto' => 125]],
+                ]]]);
+            }
+
+            return null;
+        });
+        $this->signInToPortal();
+
+        $this->get('/ordenes/42')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('orden.id', 42)
+                ->where('orden.conductor.nombre', 'Ana')
+                ->where('orden.gasolinera.nombre', 'Central')
+                ->where('orden.solicitud.id', 8)
+                ->where('orden.fecha_emision', '2026-12-01')
+                ->where('orden.detalles.0.monto', 125)
+                ->where('orden.monto_total', 125)
+                ->where('orden.estado', 'vencida'));
+
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes')
+                && (string) ($query['per_page'] ?? '') === '100';
+        });
+    }
+
     public function test_history_list_proxies_send_the_requested_page_to_railway(): void
     {
         $this->fakeGeocomApi();

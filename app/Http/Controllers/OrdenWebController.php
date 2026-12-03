@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -127,7 +128,63 @@ class OrdenWebController extends Controller
 
     public function show(string $id, GeocomApiClient $api)
     {
-        $order = GeocomApiData::value($api->get("/ordenes/{$id}")->json());
+        $order = GeocomApiData::unwrap($api->get("/ordenes/{$id}")->json());
+        $orders = GeocomApiData::list($api->get('/ordenes', ['per_page' => 100])->json());
+        $listedOrder = collect($orders)->first(
+            fn ($candidate) => (string) ($candidate['id'] ?? '') === (string) $id
+        );
+
+        if (is_array($listedOrder)) {
+            $order = array_replace($listedOrder, $order);
+
+            foreach (['conductor', 'gasolinera', 'solicitud', 'fecha_emision', 'fecha_vencimiento'] as $field) {
+                if (in_array($order[$field] ?? null, [null, '', []], true) && ! in_array($listedOrder[$field] ?? null, [null, '', []], true)) {
+                    $order[$field] = $listedOrder[$field];
+                } elseif (is_array($order[$field] ?? null) && is_array($listedOrder[$field] ?? null)) {
+                    $order[$field] = array_replace_recursive($listedOrder[$field], $order[$field]);
+                }
+            }
+
+            $orderDetails = $order['detalles'] ?? [];
+            if (! is_array($orderDetails) || $orderDetails === []) {
+                $orderDetails = $order['lineas'] ?? [];
+            }
+            $listedDetails = $listedOrder['detalles'] ?? [];
+            if (! is_array($listedDetails) || $listedDetails === []) {
+                $listedDetails = $listedOrder['lineas'] ?? [];
+            }
+            if (! is_array($orderDetails) || $orderDetails === []) {
+                $orderDetails = $listedDetails;
+            } elseif (is_array($listedDetails) && $listedDetails !== []) {
+                $orderDetails = array_replace_recursive($listedDetails, $orderDetails);
+            }
+            if (is_array($orderDetails) && $orderDetails !== []) {
+                $order['detalles'] = $orderDetails;
+            }
+        }
+
+        if (! is_array($order['detalles'] ?? null) || $order['detalles'] === []) {
+            $order['detalles'] = is_array($order['lineas'] ?? null) ? $order['lineas'] : [];
+        }
+        if (empty($order['monto_total']) || (float) $order['monto_total'] === 0.0) {
+            $order['monto_total'] = round(array_sum(array_map(
+                fn ($detail) => (float) ($detail['monto'] ?? $detail['monto_autorizado'] ?? $detail['monto_autorizado_total'] ?? 0),
+                $order['detalles']
+            )), 2);
+        }
+
+        $expiry = null;
+        foreach (['fecha_vencimiento', 'vence_asignacion', 'expira_en'] as $field) {
+            if (! empty($order[$field])) {
+                $expiry = $order[$field];
+                break;
+            }
+        }
+        if (in_array(Str::lower((string) ($order['estado'] ?? '')), ['pendiente', 'abierta'], true)
+            && $expiry
+            && Carbon::parse($expiry)->isPast()) {
+            $order['estado'] = 'vencida';
+        }
 
         return Inertia::render('Ordenes/Show', ['orden' => $this->normalizeEvidenceUrls($order)]);
     }

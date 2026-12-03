@@ -35,6 +35,11 @@ class GeocomApiData
         return is_array($records) && array_is_list($records) ? $records : [];
     }
 
+    public static function list($payload): array
+    {
+        return self::records($payload);
+    }
+
     public static function paginate($payload, int $perPage = 15): LengthAwarePaginator
     {
         $records = self::records($payload);
@@ -74,6 +79,21 @@ class GeocomApiData
         foreach (['data', 'user', 'usuario', 'combustible', 'orden', 'solicitud'] as $key) {
             if (isset($payload[$key]) && is_array($payload[$key])) {
                 return $payload[$key];
+            }
+        }
+
+        return $payload;
+    }
+
+    public static function unwrap($payload): array
+    {
+        if (! is_array($payload)) {
+            return [];
+        }
+
+        foreach (['data', 'orden'] as $key) {
+            if (isset($payload[$key]) && is_array($payload[$key])) {
+                return self::unwrap($payload[$key]);
             }
         }
 
