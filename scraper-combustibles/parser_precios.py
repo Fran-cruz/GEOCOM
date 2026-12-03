@@ -7,7 +7,11 @@ MESES = {m: i for i, m in enumerate(
     "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(), 1)}
 
 RE_NUM = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})*\.\d{2})(?!\d)")
-RE_VIG = re.compile(r"apartirdel(\d{1,2})de([a-z]+)del(\d{4})")
+RE_VIG = re.compile(r"apartirdel([\dol]{1,2})de([a-z]+)del([\dol]{4})")
+
+
+def _digitos(s: str) -> int:
+    return int(s.replace("o", "0").replace("l", "1"))
 
 
 def norm(s: str) -> str:
@@ -28,7 +32,7 @@ def leer_vigencia(items):
     if not m or m[2] not in MESES:
         return None
     try:
-        return date(int(m[3]), MESES[m[2]], int(m[1]))
+        return date(_digitos(m[3]), MESES[m[2]], _digitos(m[1]))
     except ValueError:
         return None
 
@@ -110,7 +114,7 @@ def parsear_tabla(items, ancho, alto, anterior=None):
     if len(filas) != len(ORDEN):
         return None
 
-    precios = []
+    precios, pendientes = [], []
     for comb, fila in zip(ORDEN, filas):
         y_fila = sum(n["y"] for n in fila) / len(fila)
         for ciudad, es_izq in (("tegucigalpa", True), ("san_pedro_sula", False)):
@@ -122,9 +126,10 @@ def parsear_tabla(items, ancho, alto, anterior=None):
                 v, signo = mitad[1]["v"], mitad[1]["signo"]
                 if v and signo is None:
                     prev = anterior.get((comb, ciudad))
-                    if prev is None:
-                        return None
-                    signo = "-" if precio < prev else "+"
+                    if prev is not None:
+                        signo = "-" if precio < prev else "+"
+                    else:
+                        pendientes.append(len(precios))
                 var = -v if signo == "-" else v
             else:
                 if not any(abs(y_fila - ym) < 0.02 * alto and (xm < x_div) == es_izq
@@ -134,7 +139,20 @@ def parsear_tabla(items, ancho, alto, anterior=None):
             precios.append({"combustible": comb, "ciudad": ciudad,
                             "precio": precio, "variacion": round(var, 2) + 0.0})
 
+    # Signo ilegible en una ciudad: se toma el de la otra ciudad de la misma fila
+    # (ambas ciudades se mueven siempre en la misma dirección).
+    for i in pendientes:
+        p = precios[i]
+        otra = next((q for q in precios if q["combustible"] == p["combustible"] and q is not p), None)
+        if otra is None or otra in (precios[j] for j in pendientes) or not otra["variacion"]:
+            return None
+        p["variacion"] = round(abs(p["variacion"]) * (1 if otra["variacion"] > 0 else -1), 2) + 0.0
+
     datos = {"vigente_desde": vigente.isoformat(), "precios": precios}
+    # Puede haber varias filas de "Apoyo económico" (p. ej. diésel); la del GLP doméstico
+    # es la que queda entre la fila de GLP doméstico y la de GLP vehicular.
+    y_dom, y_veh = filas[4][0]["y"], filas[5][0]["y"]
+    apoyo = [f for f in apoyo if y_dom < f[0]["y"] < y_veh] or (apoyo if len(apoyo) == 1 else [])
     if apoyo:
         tg = [n["v"] for n in apoyo[0] if n["x"] < x_div]
         sp = [n["v"] for n in apoyo[0] if n["x"] >= x_div]

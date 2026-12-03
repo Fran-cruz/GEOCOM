@@ -24,7 +24,7 @@ ORDEN_FUENTES = ("home", "wp_api", "historial")
 
 def ocr_bytes(contenido, motor):
     im = Image.open(BytesIO(contenido)).convert("RGB")
-    if im.width < 1400:
+    if im.width < 1400 or im.width > 2000:  # las "-scaled" de 2560 px agotan memoria en RapidOCR
         im = im.resize((1600, round(im.height * 1600 / im.width)), Image.LANCZOS)
     return motor(np.array(im)), im.width, im.height
 
