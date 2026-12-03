@@ -79,25 +79,129 @@ class WebOperacionesTest extends TestCase
             && ! array_key_exists('return_to', $request->data()));
     }
 
-    public function test_vehicle_filters_are_sent_to_the_railway_api(): void
+    public function test_vehicle_filters_are_applied_to_the_complete_railway_list(): void
     {
-        $this->fakeGeocomApi();
+        $vehicles = [
+            [
+                'id' => 1,
+                'placa' => 'ABC-123',
+                'marca' => 'Toyota',
+                'modelo' => 'Corolla',
+                'anio' => 2020,
+                'tipo_combustible' => 'diesel',
+                'activo' => false,
+            ],
+            [
+                'id' => 2,
+                'placa' => 'ABC-999',
+                'marca' => 'Toyota',
+                'modelo' => 'Hilux',
+                'anio' => 2021,
+                'tipo_combustible' => 'diesel',
+                'activo' => true,
+            ],
+            [
+                'id' => 3,
+                'placa' => 'GHI-444',
+                'marca' => 'Honda',
+                'modelo' => 'Civic',
+                'anio' => 2022,
+                'tipo_combustible' => 'super',
+                'activo' => true,
+            ],
+            [
+                'id' => 4,
+                'placa' => 'GHI-222',
+                'marca' => 'Toyota',
+                'modelo' => 'LPG',
+                'anio' => 2020,
+                'tipo_combustible' => 'GS LPG',
+                'activo' => false,
+            ],
+        ];
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'vehiculos'
+            ? Http::response($vehicles)
+            : null);
         $this->signInToPortal();
 
-        $this->get('/vehiculos?placa=ABC&buscar=Toyota&tipo_combustible=diesel&activo=0')
-            ->assertOk();
+        $this->get('/vehiculos?placa=abc&buscar=TOYOTA&tipo_combustible=diesel&activo=false')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos.total', 1)
+                ->where('vehiculos.data.0.id', 1)
+                ->where('filtros.activo', '0'));
+        $this->get('/vehiculos?buscar=toyota&activo=true')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos.total', 1)
+                ->where('vehiculos.data.0.id', 2)
+                ->where('filtros.activo', '1'));
+        $this->get('/vehiculos?buscar=toyota')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos.total', 3)
+                ->where('vehiculos.data.0.id', 1));
+        $this->get('/vehiculos?buscar=2020')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos.total', 2)
+                ->where('vehiculos.data.0.id', 1));
+        $this->get('/vehiculos?tipo_combustible=super')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos.total', 1)
+                ->where('vehiculos.data.0.id', 3));
 
         Http::assertSent(function (Request $request) {
             $query = [];
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
-                && ($query['placa'] ?? null) === 'ABC'
-                && ($query['buscar'] ?? null) === 'Toyota'
-                && ($query['tipo_combustible'] ?? null) === 'diesel'
-                && (string) ($query['activo'] ?? '') === '0'
-                && (string) ($query['incluir_inactivos'] ?? '') === '1';
+                && (string) ($query['incluir_inactivos'] ?? '') === '1'
+                && (string) ($query['todos'] ?? '') === '1'
+                && (string) ($query['per_page'] ?? '') === '250'
+                && ! isset($query['placa'], $query['buscar'], $query['tipo_combustible'], $query['activo']);
         });
+    }
+
+    public function test_deactivating_a_vehicle_sends_false_and_returns_to_the_current_inactive_filter(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path === 'vehiculos/90' && $request->method() === 'PUT') {
+                return Http::response(['id' => 90, 'activo' => false]);
+            }
+            if ($path === 'vehiculos' && $request->method() === 'GET') {
+                return Http::response([[
+                    'id' => 90,
+                    'placa' => 'ABC-90',
+                    'marca' => 'Toyota',
+                    'modelo' => 'Corolla',
+                    'tipo_combustible' => 'diesel',
+                    'activo' => false,
+                ]]);
+            }
+
+            return null;
+        });
+        $this->signInToPortal();
+
+        $this->from('/vehiculos?activo=0&buscar=Toyota')
+            ->put('/vehiculos/90', ['activo' => false])
+            ->assertRedirect('/vehiculos?activo=0&buscar=Toyota')
+            ->assertSessionHas('success');
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+            && str_ends_with($request->url(), '/api/vehiculos/90')
+            && $request['activo'] === false);
+
+        $this->get('/vehiculos?activo=0&buscar=Toyota')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos.total', 1)
+                ->where('vehiculos.data.0.id', 90)
+                ->where('vehiculos.data.0.activo', false));
+
+        $this->from('/vehiculos?activo=0&buscar=Toyota')
+            ->put('/vehiculos/90', ['activo' => '0'])
+            ->assertRedirect('/vehiculos?activo=0&buscar=Toyota');
+        Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+            && str_ends_with($request->url(), '/api/vehiculos/90')
+            && $request['activo'] === false);
     }
 
     public function test_conductors_and_vehicles_pass_page_parameters_and_paginate_full_api_lists(): void
@@ -129,16 +233,24 @@ class WebOperacionesTest extends TestCase
                 ->where('vehiculos.data.0.id', 16)
                 ->where('vehiculos.total', 17));
 
-        foreach (['/api/conductores', '/api/vehiculos'] as $path) {
-            Http::assertSent(function (Request $request) use ($path) {
-                $query = [];
-                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
-                return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path)
-                    && (string) ($query['page'] ?? '') === '2'
-                    && (string) ($query['per_page'] ?? '') === '15';
-            });
-        }
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/conductores')
+                && (string) ($query['page'] ?? '') === '2'
+                && (string) ($query['per_page'] ?? '') === '15';
+        });
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
+                && (string) ($query['incluir_inactivos'] ?? '') === '1'
+                && (string) ($query['todos'] ?? '') === '1'
+                && (string) ($query['per_page'] ?? '') === '250'
+                && ! isset($query['page']);
+        });
     }
 
     public function test_vehicle_creation_and_update_upload_photos_through_the_multipart_api_client(): void

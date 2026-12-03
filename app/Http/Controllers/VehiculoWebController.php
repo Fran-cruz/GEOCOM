@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Inertia\Inertia;
 
@@ -15,32 +16,83 @@ class VehiculoWebController extends Controller
         $filters = $request->validate([
             'placa' => ['nullable', 'string', 'max:100'],
             'buscar' => ['nullable', 'string', 'max:100'],
-            'tipo_combustible' => ['nullable', 'in:diesel,gasolina'],
-            'activo' => ['nullable', 'in:1,0'],
+            'tipo_combustible' => ['nullable', 'in:super,regular,diesel,gasolina'],
+            'activo' => ['nullable', 'in:1,0,true,false'],
         ]);
         $perPage = 15;
         $currentPage = max(1, $request->integer('page', 1));
-        $payload = $api->get('/vehiculos', [
-            ...$filters,
+        $vehicles = GeocomApiData::list($api->get('/vehiculos', [
             'incluir_inactivos' => 1,
-            'per_page' => $perPage,
-            'page' => $currentPage,
-        ])->json();
-        $vehicles = GeocomApiData::records($payload);
+            'todos' => 1,
+            'per_page' => 250,
+        ])->json());
+
+        $filters['activo'] = match (Str::lower((string) ($filters['activo'] ?? ''))) {
+            '1', 'true' => '1',
+            '0', 'false' => '0',
+            default => '',
+        };
+        $plateFilter = Str::lower(trim((string) ($filters['placa'] ?? '')));
+        $searchFilter = Str::lower(trim((string) ($filters['buscar'] ?? '')));
+        $fuelFilter = Str::lower(trim((string) ($filters['tipo_combustible'] ?? '')));
+        $activeFilter = $filters['activo'];
+        $vehicles = array_values(array_filter($vehicles, function ($vehicle) use ($plateFilter, $searchFilter, $fuelFilter, $activeFilter) {
+            $plate = Str::lower((string) ($vehicle['placa'] ?? ''));
+            if ($plateFilter !== '' && ! str_contains($plate, $plateFilter)) {
+                return false;
+            }
+
+            if ($searchFilter !== '') {
+                $searchable = implode(' ', array_filter([
+                    $plate,
+                    Str::lower((string) ($vehicle['marca'] ?? '')),
+                    Str::lower((string) ($vehicle['modelo'] ?? '')),
+                    (string) ($vehicle['anio'] ?? ''),
+                ], fn ($value) => $value !== ''));
+                if (! str_contains($searchable, $searchFilter)) {
+                    return false;
+                }
+            }
+
+            if ($fuelFilter !== '') {
+                $fuel = Str::lower(trim((string) ($vehicle['tipo_combustible'] ?? '')));
+                if ($fuel === 'gs lpg') {
+                    return false;
+                }
+
+                $matchesFuel = $fuelFilter === 'gasolina'
+                    ? in_array($fuel, ['gasolina', 'super', 'regular'], true)
+                    : $fuel === $fuelFilter;
+                if (! $matchesFuel) {
+                    return false;
+                }
+            }
+
+            $isActive = filter_var($vehicle['activo'] ?? true, FILTER_VALIDATE_BOOLEAN);
+            if ($activeFilter === '1' && ! $isActive) {
+                return false;
+            }
+            if ($activeFilter === '0' && $isActive) {
+                return false;
+            }
+
+            return true;
+        }));
         foreach ($vehicles as &$vehicle) {
             if (! empty($vehicle['foto_url']) && ! empty($vehicle['id'])) {
                 $vehicle['foto_url'] = route('web.vehiculos.ver-foto', ['id' => $vehicle['id']]);
             }
         }
         unset($vehicle);
-        if (isset($payload['data']) && is_array($payload['data'])) {
-            $payload['data'] = $vehicles;
-        } else {
-            $payload = $vehicles;
-        }
 
         return Inertia::render('Vehiculos/Index', [
-            'vehiculos' => GeocomApiData::paginate($payload, $perPage),
+            'vehiculos' => GeocomApiData::paginateCollection(
+                $vehicles,
+                $perPage,
+                $currentPage,
+                $request->url(),
+                $request->except('page')
+            ),
             'filtros' => $filters,
             'server_filtering' => true,
         ]);
@@ -90,6 +142,9 @@ class VehiculoWebController extends Controller
         ]);
         $photo = $data['foto'] ?? null;
         unset($data['foto']);
+        if (array_key_exists('activo', $data)) {
+            $data['activo'] = filter_var($data['activo'], FILTER_VALIDATE_BOOLEAN);
+        }
         $api->put("/vehiculos/{$id}", $data);
 
         if ($photo) {
