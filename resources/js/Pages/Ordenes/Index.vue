@@ -200,12 +200,21 @@ const cityLabel = (city) => normalizeCity(city) === 'san_pedro_sula'
     : normalizeCity(city) === 'tegucigalpa'
         ? 'Tegucigalpa'
         : city;
-const hasCurrentPrice = (detail) => activePrices.value.some((price) => (
-    normalizeCity(price.ciudad) === normalizeCity(form.ciudad)
-    && normalizeFuel(price.combustible) === currentFuelFor(detail)
-    && Number(price.precio) > 0
-    && (!price.estado || normalizedKey(price.estado) === 'vigente')
-));
+const hasCurrentPrice = (detail, estimate) => {
+    const city = normalizeCity(form.ciudad);
+    const fuel = currentFuelFor(detail);
+    const estimateConfirmsPrice = estimate
+        && normalizeCity(estimate.ciudad) === city
+        && normalizeFuel(estimate.combustible) === fuel
+        && Number(estimate.precio_por_galon) > 0;
+
+    return Boolean(estimateConfirmsPrice) || activePrices.value.some((price) => (
+        normalizeCity(price.ciudad) === city
+        && normalizeFuel(price.combustible) === fuel
+        && Number(price.precio) > 0
+        && (!price.estado || normalizedKey(price.estado) === 'vigente')
+    ));
+};
 const readinessChecks = computed(() => {
     const checks = [];
     checks.push({
@@ -241,6 +250,7 @@ const readinessChecks = computed(() => {
     });
 
     form.detalles.forEach((detail, index) => {
+        const estimate = estimates[index]?.data;
         if (detail.tipo_destino === 'vehiculo') {
             const vehicle = selectedVehicle(detail);
             checks.push({
@@ -259,10 +269,9 @@ const readinessChecks = computed(() => {
 
         checks.push({
             label: `Tarifa vigente para ${form.ciudad} en línea ${index + 1}`,
-            valid: hasCurrentPrice(detail),
+            valid: hasCurrentPrice(detail, estimate),
             error: `No hay una tarifa vigente disponible para ${fuelLabelFor(detail)} en ${cityLabel(form.ciudad)}.`,
         });
-        const estimate = estimates[index]?.data;
         checks.push({
             label: `Galones y monto estimados en línea ${index + 1}`,
             valid: Boolean(
