@@ -166,7 +166,10 @@ const submitForm = () => {
 
 const deleteVehiculo = (vehiculo) => {
     if (window.confirm(`¿Deseas desactivar el vehículo ${vehiculo.placa}?`)) {
-        router.delete(`/vehiculos/${vehiculo.id}`, { preserveScroll: true });
+        router.delete(`/vehiculos/${vehiculo.id}`, {
+            preserveScroll: true,
+            preserveState: true,
+        });
     }
 };
 const isRecordActive = (vehiculo) => vehiculo.activo === true || vehiculo.activo === 1 || vehiculo.activo === '1';
@@ -176,7 +179,10 @@ const toggleVehiculoStatus = (vehiculo) => {
         return;
     }
 
-    router.put(`/vehiculos/${vehiculo.id}`, { activo: true }, { preserveScroll: true });
+    router.put(`/vehiculos/${vehiculo.id}`, { activo: true }, {
+        preserveScroll: true,
+        preserveState: true,
+    });
 };
 </script>
 
@@ -214,8 +220,8 @@ const toggleVehiculoStatus = (vehiculo) => {
                 <label class="text-sm font-semibold text-slate-600">Estado
                     <select v-model="filters.activo" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900">
                         <option value="">Todos</option>
-                        <option value="1">Activos</option>
-                        <option value="0">Inactivos</option>
+                        <option value="1">Activo</option>
+                        <option value="0">Inactivo</option>
                     </select>
                 </label>
             </section>

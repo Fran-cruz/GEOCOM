@@ -614,7 +614,12 @@ onMounted(() => {
                         <tbody class="divide-y divide-[#F0EDF3]">
                             <tr v-for="orden in ordenesVisibles" :key="orden.id" class="transition-colors hover:bg-purple-50/40">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-bold text-[#6042A6]">
-                                    {{ orden.numero_orden || `Orden #${orden.id}` }}
+                                    <a
+                                        :href="`/ordenes/${orden.id}`"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-[#5B3E9E] transition-all hover:bg-[#6042A6] hover:!text-white"
+                                    >
+                                        {{ orden.numero_orden || `Orden #${orden.id}` }}
+                                    </a>
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">
                                     <span v-if="orden.solicitud_id">Solicitud #{{ orden.solicitud_id }}</span>
@@ -629,9 +634,9 @@ onMounted(() => {
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
                                     <a
                                         :href="`/ordenes/${orden.id}`"
-                                        class="rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-[#5B3E9E] transition-all hover:bg-[#6042A6] hover:!text-white"
                                     >
-                                        Ver Detalle
+                                        Ver detalles
                                     </a>
                                 </td>
                             </tr>
