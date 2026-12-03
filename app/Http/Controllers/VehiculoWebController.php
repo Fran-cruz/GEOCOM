@@ -21,17 +21,49 @@ class VehiculoWebController extends Controller
         ]);
         $perPage = 15;
         $currentPage = max(1, $request->integer('page', 1));
+        $filters['activo'] = match (Str::lower((string) ($filters['activo'] ?? ''))) {
+            '1', 'true' => '1',
+            '0', 'false' => '0',
+            default => '',
+        };
         $vehicles = GeocomApiData::list($api->get('/vehiculos', [
             'incluir_inactivos' => 1,
             'todos' => 1,
             'per_page' => 250,
         ])->json());
 
-        $filters['activo'] = match (Str::lower((string) ($filters['activo'] ?? ''))) {
-            '1', 'true' => '1',
-            '0', 'false' => '0',
-            default => '',
-        };
+        if (in_array($filters['activo'], ['', '0'], true)) {
+            $inactiveVehicles = GeocomApiData::list($api->get('/vehiculos', [
+                'activo' => 0,
+                'per_page' => 250,
+            ])->json());
+            $vehiclesById = [];
+            $vehiclesWithoutId = [];
+
+            foreach ($vehicles as $vehicle) {
+                if (isset($vehicle['id'])) {
+                    $vehiclesById[(string) $vehicle['id']] = $vehicle;
+                } else {
+                    $vehiclesWithoutId[] = $vehicle;
+                }
+            }
+
+            foreach ($inactiveVehicles as $vehicle) {
+                if (! array_key_exists('activo', $vehicle)) {
+                    $vehicle['activo'] = false;
+                }
+
+                if (isset($vehicle['id'])) {
+                    $id = (string) $vehicle['id'];
+                    $vehiclesById[$id] = array_replace($vehiclesById[$id] ?? [], $vehicle);
+                } else {
+                    $vehiclesWithoutId[] = $vehicle;
+                }
+            }
+
+            $vehicles = [...array_values($vehiclesById), ...$vehiclesWithoutId];
+        }
+
         $plateFilter = Str::lower(trim((string) ($filters['placa'] ?? '')));
         $searchFilter = Str::lower(trim((string) ($filters['buscar'] ?? '')));
         $fuelFilter = Str::lower(trim((string) ($filters['tipo_combustible'] ?? '')));
