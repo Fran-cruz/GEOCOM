@@ -141,9 +141,7 @@ const formatDate = (value) => {
         <section class="space-y-6">
             <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#6042A6]">Gestión de solicitudes</p>
                     <h1 class="mt-2 text-2xl font-bold tracking-tight text-[#24212D] sm:text-3xl">Solicitudes de Combustible</h1>
-                    <p class="mt-1 text-sm text-[#706A7A]">Revisa los destinos y da seguimiento a cada solicitud.</p>
                 </div>
                 <p class="rounded-xl bg-[#EEE7FA] px-4 py-2.5 text-xs font-semibold text-[#6042A6]">
                     {{ solicitudes.total ?? solicitudes.data?.length ?? 0 }} solicitudes
@@ -198,7 +196,7 @@ const formatDate = (value) => {
                         </select>
                     </label>
                     <label class="text-xs font-semibold text-[#706A7A]">
-                        Destino
+                        Vehículo / Unidad
                         <select
                             v-model="filters.tipo_destino"
                             class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] bg-white px-3 py-2.5 text-sm font-normal text-[#24212D] outline-none focus:border-[#6042A6]"
@@ -236,7 +234,7 @@ const formatDate = (value) => {
                             <tr>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Solicitud</th>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Conductor</th>
-                                <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Destino</th>
+                                <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Vehículo / Unidad</th>
                                 <th class="min-w-52 px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Descripción de actividad</th>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Estado</th>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Fecha</th>

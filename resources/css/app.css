@@ -6,8 +6,9 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Inter', 'Lato', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-display: 'Noto Naskh Arabic', 'Lato', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -16,7 +17,7 @@
     }
 
     body {
-        font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-family: 'Inter', 'Lato', ui-sans-serif, system-ui, sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
     }
@@ -24,7 +25,7 @@
     h1,
     h2,
     h3 {
-        font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-family: var(--font-display);
     }
 
     table th {
@@ -86,12 +87,14 @@
 
     .kpi-value,
     .metric-value {
-        font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-family: 'Lato', 'Noto Naskh Arabic', 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-weight: 900;
         font-variant-numeric: tabular-nums;
     }
 
     .tariff-price {
-        font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-family: 'Lato', 'Noto Naskh Arabic', 'Inter', ui-sans-serif, system-ui, sans-serif;
+        font-weight: 900;
         font-variant-numeric: tabular-nums;
     }
 

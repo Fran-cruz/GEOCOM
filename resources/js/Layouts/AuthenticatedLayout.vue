@@ -291,7 +291,7 @@ watch(currentPath, closeMobileMenu);
                         <button
                             v-if="user"
                             type="button"
-                            class="inline-flex items-center gap-2 rounded-xl border border-[#E5E0EB] px-4 py-2.5 text-sm font-semibold text-[#706A7A] transition hover:border-[#6042A6]/30 hover:bg-[#EEE7FA] hover:text-[#6042A6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/30"
+                            class="inline-flex items-center gap-2 rounded-xl bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4E338E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40 focus-visible:ring-offset-2"
                             @click="logout"
                         >
                             <svg viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">

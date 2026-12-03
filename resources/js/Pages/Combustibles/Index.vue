@@ -117,9 +117,7 @@ const submitCorrection = () => {
         <div class="space-y-6">
             <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <span class="inline-flex rounded-full bg-[#EEE7FA] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#6042A6]">Gestión de precios</span>
                     <h1 class="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Tarifas de combustibles</h1>
-                    <p class="mt-1.5 text-sm text-slate-500">Consulta los precios oficiales vigentes y su historial.</p>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
                     <span class="text-slate-500">Vigencia más reciente</span>

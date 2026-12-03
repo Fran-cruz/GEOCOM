@@ -482,9 +482,7 @@ onMounted(() => {
         <section class="space-y-6">
             <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#6042A6]">Gestión de combustible</p>
                     <h1 class="mt-2 text-2xl font-bold tracking-tight text-[#24212D] sm:text-3xl">Historial de órdenes</h1>
-                    <p class="mt-1 text-sm text-[#706A7A]">Consulta y seguimiento de las órdenes emitidas.</p>
                 </div>
                 <button
                     v-if="canOperate"
