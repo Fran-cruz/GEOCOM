@@ -27,6 +27,90 @@ class OrdenWebController extends Controller
             'desde' => ['nullable', 'date'],
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ]);
+        $orders = GeocomApiData::list($api->get('/ordenes', ['per_page' => 250])->json());
+        $orders = array_values(array_filter(array_map(function ($order) {
+            $expiry = $order['fecha_vencimiento'] ?? null;
+            if (! $expiry) {
+                $expiry = $order['vence_asignacion'] ?? null;
+            }
+
+            if (in_array(Str::lower((string) ($order['estado'] ?? '')), ['pendiente', 'abierta'], true)
+                && $expiry
+                && Carbon::parse($expiry)->isPast()) {
+                $order['estado'] = 'vencida';
+            }
+
+            return $order;
+        }, $orders)));
+        $from = isset($filters['desde']) ? Carbon::parse($filters['desde'])->toDateString() : null;
+        $through = isset($filters['hasta']) ? Carbon::parse($filters['hasta'])->toDateString() : null;
+        $orders = array_values(array_filter($orders, function ($order) use ($filters, $from, $through) {
+            if (isset($filters['estado'])
+                && Str::lower((string) ($order['estado'] ?? '')) !== $filters['estado']) {
+                return false;
+            }
+
+            if (isset($filters['conductor_id'])
+                && (string) ($order['conductor_id'] ?? $order['conductor']['id'] ?? '') !== (string) $filters['conductor_id']) {
+                return false;
+            }
+
+            if (isset($filters['gasolinera_id'])
+                && (string) ($order['gasolinera_id'] ?? $order['gasolinera']['id'] ?? '') !== (string) $filters['gasolinera_id']) {
+                return false;
+            }
+
+            if (isset($filters['vehiculo_id'])) {
+                $details = $order['detalles'] ?? [];
+                if (! is_array($details) || $details === []) {
+                    $details = $order['lineas'] ?? [];
+                }
+                $hasVehicle = collect($details)->contains(fn ($detail) =>
+                    (string) ($detail['vehiculo_id'] ?? $detail['vehiculo']['id'] ?? '') === (string) $filters['vehiculo_id']
+                );
+                if (! $hasVehicle) {
+                    return false;
+                }
+            }
+
+            $date = $order['fecha_emision'] ?? null;
+            if (! $date) {
+                $date = $order['created_at'] ?? null;
+            }
+            if ($from !== null && (! $date || Carbon::parse($date)->toDateString() < $from)) {
+                return false;
+            }
+            if ($through !== null && (! $date || Carbon::parse($date)->toDateString() > $through)) {
+                return false;
+            }
+
+            if (isset($filters['buscar'])) {
+                $details = $order['detalles'] ?? [];
+                if (! is_array($details) || $details === []) {
+                    $details = $order['lineas'] ?? [];
+                }
+                $values = [
+                    $order['codigo_orden'] ?? null,
+                    $order['numero_orden'] ?? null,
+                    '#'.($order['id'] ?? ''),
+                    (string) ($order['solicitud_id'] ?? $order['solicitud']['id'] ?? ''),
+                    $order['conductor']['usuario']['name'] ?? null,
+                    $order['conductor']['name'] ?? null,
+                    $order['conductor']['nombre'] ?? null,
+                    $order['gasolinera']['nombre'] ?? null,
+                ];
+                foreach (is_array($details) ? $details : [] as $detail) {
+                    $values[] = $detail['vehiculo']['placa'] ?? null;
+                }
+
+                $haystack = GeocomApiData::normalizeSearch(implode(' ', array_filter($values, 'is_scalar')));
+                if (! str_contains($haystack, GeocomApiData::normalizeSearch($filters['buscar']))) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
         $fuelPrices = [];
         foreach (GeocomApiData::records($api->get('/combustibles')->json()) as $price) {
             $fuel = $this->normalizeFuel($price['combustible'] ?? null);
@@ -38,18 +122,19 @@ class OrdenWebController extends Controller
             $price['ciudad'] = $this->normalizeCity($price['ciudad'] ?? null) ?? ($price['ciudad'] ?? '');
             $fuelPrices[] = $price;
         }
-        $orders = $api->get('/ordenes', [
-            ...$filters,
-            'per_page' => 15,
-            'page' => $request->integer('page', 1),
-        ])->json();
         $requests = GeocomApiData::allRecords($api, '/solicitudes', [
             'estado' => 'pendiente',
             'per_page' => 100,
         ]);
 
         return Inertia::render('Ordenes/Index', [
-            'ordenes' => GeocomApiData::paginate($orders, 15),
+            'ordenes' => GeocomApiData::paginateCollection(
+                $orders,
+                10,
+                $request->integer('page', 1),
+                $request->url(),
+                $request->except('page')
+            ),
             'filtros' => $filters,
             'conductores' => GeocomApiData::allRecords($api, '/conductores', ['per_page' => 100]),
             'gasolineras' => GeocomApiData::allRecords($api, '/gasolineras', ['per_page' => 100]),

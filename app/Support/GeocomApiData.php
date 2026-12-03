@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Services\GeocomApiClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 
 class GeocomApiData
 {
@@ -38,6 +39,52 @@ class GeocomApiData
     public static function list($payload): array
     {
         return self::records($payload);
+    }
+
+    public static function paginateCollection(
+        array $items,
+        int $perPage,
+        int $currentPage,
+        string $path,
+        array $query = []
+    ): array {
+        $perPage = max(1, $perPage);
+        $currentPage = max(1, $currentPage);
+        $total = count($items);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $links = [[
+            'url' => $currentPage > 1 ? self::pageUrl($path, $query, $currentPage - 1) : null,
+            'label' => 'Anterior',
+            'active' => false,
+        ]];
+
+        for ($page = 1; $page <= $lastPage; $page++) {
+            $links[] = [
+                'url' => self::pageUrl($path, $query, $page),
+                'label' => (string) $page,
+                'active' => $page === $currentPage,
+            ];
+        }
+
+        $links[] = [
+            'url' => $currentPage < $lastPage ? self::pageUrl($path, $query, $currentPage + 1) : null,
+            'label' => 'Siguiente',
+            'active' => false,
+        ];
+
+        return [
+            'data' => array_values(array_slice($items, ($currentPage - 1) * $perPage, $perPage)),
+            'current_page' => $currentPage,
+            'last_page' => $lastPage,
+            'per_page' => $perPage,
+            'total' => $total,
+            'links' => $links,
+        ];
+    }
+
+    public static function normalizeSearch(string $value): string
+    {
+        return Str::ascii(mb_strtolower(trim($value), 'UTF-8'));
     }
 
     public static function paginate($payload, int $perPage = 15): LengthAwarePaginator
@@ -98,6 +145,11 @@ class GeocomApiData
         }
 
         return $payload;
+    }
+
+    private static function pageUrl(string $path, array $query, int $page): string
+    {
+        return $path.'?'.http_build_query([...$query, 'page' => $page]);
     }
 
     public static function objects(array $records): array

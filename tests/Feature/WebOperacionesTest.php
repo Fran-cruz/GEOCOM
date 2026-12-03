@@ -179,23 +179,166 @@ class WebOperacionesTest extends TestCase
             && str_contains($request->body(), 'name="foto"'));
     }
 
-    public function test_order_history_filters_are_sent_to_the_railway_api(): void
+    public function test_order_history_filters_and_pagination_are_applied_to_the_full_railway_list(): void
     {
-        $this->fakeGeocomApi();
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path !== 'ordenes' || $request->method() !== 'GET') {
+                return null;
+            }
+
+            $orders = array_map(fn ($id) => [
+                'id' => $id,
+                'numero_orden' => "ORD-ARBOL-{$id}",
+                'estado' => 'pendiente',
+                'fecha_vencimiento' => now()->subDay()->toDateTimeString(),
+                'fecha_emision' => now()->toDateString(),
+                'conductor_id' => 6,
+                'conductor' => ['id' => 6, 'usuario' => ['name' => 'José Cruz']],
+                'gasolinera_id' => 4,
+                'gasolinera' => ['id' => 4, 'nombre' => 'Estación Norte'],
+                'detalles' => [[
+                    'vehiculo_id' => 9,
+                    'vehiculo' => ['id' => 9, 'placa' => 'ABC-123'],
+                ]],
+            ], range(101, 112));
+
+            $orders[] = [
+                'id' => 200,
+                'estado' => 'abierta',
+                'fecha_emision' => now()->toDateString(),
+                'conductor_id' => 6,
+                'gasolinera_id' => 4,
+                'detalles' => [['vehiculo_id' => 10]],
+            ];
+
+            return Http::response(['data' => $orders]);
+        });
         $this->signInToPortal();
 
-        $this->get('/ordenes?estado=abierta&vehiculo_id=8&buscar=ABC')
-            ->assertOk();
+        $this->get('/ordenes?estado=vencida&conductor_id=6&gasolinera_id=4&vehiculo_id=9&buscar=jose&desde='.now()->toDateString().'&hasta='.now()->toDateString().'&page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenes.total', 12)
+                ->where('ordenes.current_page', 2)
+                ->where('ordenes.per_page', 10)
+                ->where('ordenes.data.0.id', 111)
+                ->where('ordenes.data.0.estado', 'vencida')
+                ->where('ordenes.links.0.label', 'Anterior')
+                ->where('ordenes.links.2.label', '2')
+                ->where('ordenes.links.2.active', true)
+                ->where('ordenes.links.0.url', fn ($url) => str_contains($url, 'estado=vencida')
+                    && str_contains($url, 'buscar=jose')
+                    && str_ends_with($url, 'page=1'))
+                ->where('ordenes.links.3.label', 'Siguiente'));
 
         Http::assertSent(function (Request $request) {
             $query = [];
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes')
-                && ($query['estado'] ?? null) === 'abierta'
-                && (string) ($query['vehiculo_id'] ?? '') === '8'
-                && ($query['buscar'] ?? null) === 'ABC';
+                && (string) ($query['per_page'] ?? '') === '250'
+                && ! isset($query['estado'], $query['conductor_id'], $query['gasolinera_id'], $query['vehiculo_id'], $query['buscar']);
         });
+    }
+
+    public function test_request_history_filters_case_and_accents_and_paginates_in_memory(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path !== 'solicitudes') {
+                return null;
+            }
+
+            $requests = array_map(fn ($id) => [
+                'id' => $id,
+                'estado' => 'pendiente',
+                'conductor_id' => 6,
+                'conductor' => ['id' => 6],
+                'tipo_destino' => 'vehiculo',
+                'descripcion_actividad' => 'Revisión preventiva del motor',
+                'vehiculo_id' => 9,
+                'vehiculo' => ['id' => 9, 'placa' => 'ABC-123'],
+            ], range(201, 211));
+
+            $requests[] = [
+                'id' => 299,
+                'estado' => 'pendiente',
+                'conductor_id' => 6,
+                'tipo_destino' => 'mgp',
+                'descripcion_actividad' => 'Revisión preventiva del motor',
+                'descripcion_mgp' => 'Planta MGP',
+            ];
+
+            return Http::response(['data' => $requests]);
+        });
+        $this->signInToPortal();
+
+        $this->get('/solicitudes?estado=pendiente&conductor_id=6&tipo_destino=vehiculo&destino=abc-123&descripcion=revision&page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('solicitudes.total', 11)
+                ->where('solicitudes.current_page', 2)
+                ->where('solicitudes.per_page', 10)
+                ->where('solicitudes.data.0.id', 211)
+                ->where('filtros.tipo_destino', 'vehiculo')
+                ->where('solicitudes.links.0.label', 'Anterior')
+                ->where('solicitudes.links.3.label', 'Siguiente'));
+
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/solicitudes')
+                && (string) ($query['per_page'] ?? '') === '250'
+                && ! isset($query['estado'], $query['conductor_id'], $query['destino'], $query['descripcion']);
+        });
+    }
+
+    public function test_fuel_history_filters_and_paginates_while_preserving_current_price_cards(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path === 'combustibles') {
+                return Http::response([
+                    ['id' => 1, 'ciudad' => 'tegucigalpa', 'combustible' => 'diesel', 'precio' => 100, 'vigente_desde' => '2026-12-01'],
+                    ['id' => 2, 'ciudad' => 'tegucigalpa', 'combustible' => 'regular', 'precio' => 90, 'vigente_desde' => '2026-12-01'],
+                    ['id' => 3, 'ciudad' => 'san_pedro_sula', 'combustible' => 'diesel', 'precio' => 101, 'vigente_desde' => '2026-12-01'],
+                ]);
+            }
+            if ($path === 'combustibles/historial') {
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+                $weeks = [];
+                foreach (range(0, 10) as $week) {
+                    $weeks[] = [
+                        'vigente_desde' => now()->subWeeks($week)->toDateString(),
+                        'diesel' => 100 + $week,
+                        'regular' => 90 + $week,
+                    ];
+                }
+
+                return Http::response([
+                    'ciudad' => $query['ciudad'],
+                    'semanas' => $weeks,
+                ]);
+            }
+
+            return null;
+        });
+        $this->signInToPortal();
+
+        $this->get('/combustibles?ciudad=tegucigalpa&tipo_combustible=diesel&page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('historial.total', 11)
+                ->where('historial.current_page', 2)
+                ->where('historial.per_page', 10)
+                ->where('historial.data.0.ciudad', 'tegucigalpa')
+                ->where('historial.data.0.combustible', 'diesel')
+                ->where('historial.links.0.url', fn ($url) => str_contains($url, 'ciudad=tegucigalpa')
+                    && str_contains($url, 'tipo_combustible=diesel')
+                    && str_ends_with($url, 'page=1'))
+                ->where('precios.total', 11)
+                ->where('precios.data.0.combustible', 'diesel')
+                ->where('precios_vigentes', fn ($prices) => count($prices) === 1 && $prices[0]['combustible'] === 'diesel')
+                ->where('filtros.combustible', 'diesel'));
     }
 
     public function test_order_show_merges_detail_and_list_data_and_computes_total_and_expiration(): void
@@ -246,22 +389,30 @@ class WebOperacionesTest extends TestCase
         });
     }
 
-    public function test_history_list_proxies_send_the_requested_page_to_railway(): void
+    public function test_filtered_histories_fetch_complete_lists_and_other_pages_still_proxy_to_railway(): void
     {
         $this->fakeGeocomApi();
         $this->signInToPortal();
 
-        $this->get('/ordenes?page=2')->assertOk();
-        $this->get('/solicitudes?page=3')->assertOk();
+        $this->get('/ordenes?page=2')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('ordenes.current_page', 2));
+        $this->get('/solicitudes?page=3')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('solicitudes.current_page', 3));
         $this->get('/gasolineras?page=4')->assertOk();
         $this->get('/reportes?page=5')->assertOk();
 
-        foreach ([
-            ['/api/ordenes', '2'],
-            ['/api/solicitudes', '3'],
-            ['/api/gasolineras', '4'],
-            ['/api/ordenes', '5'],
-        ] as [$path, $page]) {
+        foreach (['/api/ordenes', '/api/solicitudes'] as $path) {
+            Http::assertSent(function (Request $request) use ($path) {
+                $query = [];
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path)
+                    && (string) ($query['per_page'] ?? '') === '250'
+                    && ! isset($query['page']);
+            });
+        }
+
+        foreach ([['/api/gasolineras', '4'], ['/api/ordenes', '5']] as [$path, $page]) {
             Http::assertSent(function (Request $request) use ($path, $page) {
                 $query = [];
                 parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
