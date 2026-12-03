@@ -171,6 +171,7 @@ const requestFilters = () => {
     const params = Object.fromEntries(
         Object.entries(filters).filter(([, value]) => value !== '' && value !== null && value !== undefined),
     );
+    params.page = 1;
 
     router.get('/reportes', params, {
         preserveState: true,

@@ -55,8 +55,6 @@ const cities = [
 ];
 const latestPrices = computed(() => props.precios_vigentes
     .filter((price) => price.vigente_desde === props.ultima_vigencia));
-const correctionCount = computed(() => props.revisiones.length);
-const latestExecution = computed(() => props.ejecuciones[0] || null);
 
 watch(filters, (value) => {
     currentPage.value = 1;
@@ -121,7 +119,7 @@ const submitCorrection = () => {
                 <div>
                     <span class="inline-flex rounded-full bg-[#EEE7FA] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#6042A6]">Gestión de precios</span>
                     <h1 class="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Tarifas de combustibles</h1>
-                    <p class="mt-1.5 text-sm text-slate-500">Historial de precios oficiales y estado de revisión automática.</p>
+                    <p class="mt-1.5 text-sm text-slate-500">Consulta los precios oficiales vigentes y su historial.</p>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs">
                     <span class="text-slate-500">Vigencia más reciente</span>
@@ -129,29 +127,11 @@ const submitCorrection = () => {
                 </div>
             </header>
 
-            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <section class="grid gap-4">
                 <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
                     <p class="text-xs font-medium text-slate-500">Tarifas vigentes</p>
                     <p class="mt-3 text-2xl font-bold text-slate-900">{{ latestPrices.length }}</p>
                     <p class="mt-1 text-[10px] text-slate-400">Visibles con los filtros actuales</p>
-                </article>
-                <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                    <p class="text-xs font-medium text-slate-500">Ejecuciones recientes</p>
-                    <p class="mt-3 text-2xl font-bold text-slate-900">{{ ejecuciones.length }}</p>
-                    <p class="mt-1 text-[10px] text-slate-400">Últimas ejecuciones del scraper</p>
-                </article>
-                <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                    <p class="text-xs font-medium text-slate-500">Resultado más reciente</p>
-                    <div class="mt-3">
-                        <StatusBadge v-if="latestExecution" :status="latestExecution.resultado" />
-                        <span v-else class="text-sm font-semibold text-slate-400">Sin ejecuciones</span>
-                    </div>
-                    <p class="mt-2 text-[10px] text-slate-400">{{ latestExecution ? formatDate(latestExecution.ejecutado_en) : '—' }}</p>
-                </article>
-                <article class="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 shadow-sm">
-                    <p class="text-xs font-medium text-amber-800">Alertas para revisión</p>
-                    <p class="mt-3 text-2xl font-bold text-amber-900">{{ correctionCount }}</p>
-                    <p class="mt-1 text-[10px] text-amber-700">Imágenes pendientes de validación</p>
                 </article>
             </section>
 
@@ -286,40 +266,6 @@ const submitCorrection = () => {
                 </div>
             </section>
 
-            <section class="grid gap-5 xl:grid-cols-2">
-                <article class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                    <div class="border-b border-slate-100 px-5 py-4">
-                        <h2 class="text-base font-bold text-slate-900">Ejecuciones del scraper</h2>
-                        <p class="mt-1 text-xs text-slate-500">Últimas {{ ejecuciones.length }} ejecuciones reportadas.</p>
-                    </div>
-                    <div class="divide-y divide-slate-100">
-                        <div v-for="execution in ejecuciones" :key="execution.id" class="flex items-start justify-between gap-4 px-5 py-3.5">
-                            <div>
-                                <p class="text-xs font-semibold text-slate-800">{{ execution.fuente || 'Scraper' }} · {{ formatDate(execution.ejecutado_en) }}</p>
-                                <p class="mt-1 text-[10px] text-slate-500">{{ execution.detalle || 'Sin detalle adicional.' }}</p>
-                            </div>
-                            <StatusBadge :status="execution.resultado" />
-                        </div>
-                        <p v-if="!ejecuciones.length" class="px-5 py-8 text-center text-xs text-slate-400">Aún no hay ejecuciones registradas.</p>
-                    </div>
-                </article>
-                <article class="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
-                    <div class="border-b border-amber-100 bg-amber-50/70 px-5 py-4">
-                        <h2 class="text-base font-bold text-amber-950">Imágenes para revisión</h2>
-                        <p class="mt-1 text-xs text-amber-800">Alertas de reconocimiento de tarifas.</p>
-                    </div>
-                    <div class="divide-y divide-slate-100">
-                        <div v-for="(image, index) in revisiones" :key="image.sha256 || index" class="flex items-start justify-between gap-4 px-5 py-3.5">
-                            <div class="min-w-0">
-                                <p class="truncate text-xs font-semibold text-slate-800">{{ image.fuente || 'Fuente sin identificar' }} · {{ formatDate(image.vigente_desde) }}</p>
-                                <p class="mt-1 text-[10px] text-slate-500">{{ image.motivo || 'Requiere validación manual' }}</p>
-                            </div>
-                            <StatusBadge :status="image.estado" />
-                        </div>
-                        <p v-if="!revisiones.length" class="px-5 py-8 text-center text-xs text-slate-400">No hay alertas pendientes de revisión.</p>
-                    </div>
-                </article>
-            </section>
         </div>
 
         <div v-if="editingPrice" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4" @click.self="closeCorrection">

@@ -42,8 +42,8 @@ const queryParams = () => new URLSearchParams(page.url.split('?')[1] || '');
 const filters = reactive({
     estado: props.filtros.estado || '',
     conductor_id: props.filtros.conductor_id || '',
-    tipo_destino: props.filtros.tipo_destino || '',
-    actividad: props.filtros.actividad || '',
+    tipo_destino: props.filtros.tipo_destino || props.filtros.destino || '',
+    actividad: props.filtros.descripcion || props.filtros.actividad || props.filtros.buscar || '',
 });
 const hasActiveFilters = computed(() => Object.values(filters).some((value) => String(value || '').trim() !== ''));
 const statusOptions = [
@@ -63,24 +63,31 @@ const solicitudesVisibles = computed(() => props.solicitudes.data || []);
 watch(() => props.filtros, (value) => {
     filters.estado = value.estado || '';
     filters.conductor_id = value.conductor_id || '';
-    filters.tipo_destino = value.tipo_destino || '';
-    filters.actividad = value.actividad || '';
+    filters.tipo_destino = value.tipo_destino || value.destino || '';
+    filters.actividad = value.descripcion || value.actividad || value.buscar || '';
 }, { deep: true });
 watch(() => page.url, () => {
     const params = queryParams();
     filters.estado = params.get('estado') || '';
     filters.conductor_id = params.get('conductor_id') || '';
-    filters.tipo_destino = params.get('tipo_destino') || '';
-    filters.actividad = params.get('actividad') || '';
+    filters.tipo_destino = params.get('tipo_destino') || params.get('destino') || '';
+    filters.actividad = params.get('descripcion') || params.get('actividad') || params.get('buscar') || '';
 });
 
 const applyFilters = () => {
     window.clearTimeout(activityFilterTimer);
     const cleanedParams = Object.fromEntries(
-        Object.entries(filters).filter(([, value]) => String(value || '').trim() !== ''),
+        Object.entries(filters)
+            .filter(([, value]) => String(value || '').trim() !== '')
+            .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]),
     );
+    if (cleanedParams.tipo_destino) cleanedParams.destino = cleanedParams.tipo_destino;
+    if (cleanedParams.actividad) {
+        cleanedParams.descripcion = cleanedParams.actividad;
+        cleanedParams.buscar = cleanedParams.actividad;
+    }
     cleanedParams.page = 1;
-    router.get(route('web.solicitudes.index'), cleanedParams, {
+    router.get('/solicitudes', cleanedParams, {
         preserveState: true,
         preserveScroll: true,
         replace: true,

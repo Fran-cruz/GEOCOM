@@ -60,8 +60,9 @@ const hasFilters = computed(() => Boolean(filters.buscar || filters.cargo || fil
 
 const applyFilters = () => {
     const params = Object.fromEntries(
-        Object.entries(filters).filter(([, value]) => value !== ''),
+        Object.entries(filters).filter(([, value]) => String(value || '').trim() !== ''),
     );
+    params.page = 1;
     router.get('/conductores', params, {
         preserveState: true,
         preserveScroll: true,

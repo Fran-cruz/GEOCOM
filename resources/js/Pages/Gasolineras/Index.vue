@@ -1,26 +1,66 @@
 <script setup>
-import { router, useForm } from '@inertiajs/vue3';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import QrCode from '@/Components/QrCode.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 
-defineProps({
+const props = defineProps({
     gasolineras: {
         type: Object,
         required: true,
     },
 });
 
+const page = usePage();
+const queryParams = new URLSearchParams(page.url.split('?')[1] || '');
 const formVisible = ref(false);
 const editingGasolinera = ref(null);
 const qrGasolinera = ref(null);
+const filters = reactive({
+    buscar: queryParams.get('buscar') || '',
+    estado: queryParams.get('estado') || '',
+});
+const hasFilters = computed(() => Boolean(filters.buscar || filters.estado));
+const filteredGasolineras = computed(() => (props.gasolineras.data || []).filter((gasolinera) => {
+    const search = filters.buscar.trim().toLocaleLowerCase();
+    const text = `${gasolinera.nombre || ''} ${gasolinera.direccion || ''} ${gasolinera.codigo_qr || ''}`.toLocaleLowerCase();
+    const isActive = gasolinera.activo === true || gasolinera.activo === 1 || gasolinera.activo === '1';
+
+    return (!search || text.includes(search))
+        && (!filters.estado || (filters.estado === 'activo' ? isActive : !isActive));
+}));
+let filterTimer;
+const reloadFirstPage = () => {
+    window.clearTimeout(filterTimer);
+    const params = Object.fromEntries(
+        Object.entries(filters).filter(([, value]) => String(value || '').trim() !== ''),
+    );
+    params.page = 1;
+    router.get('/gasolineras', params, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+const scheduleFilterReload = () => {
+    window.clearTimeout(filterTimer);
+    filterTimer = window.setTimeout(reloadFirstPage, 300);
+};
+const clearFilters = () => {
+    filters.buscar = '';
+    filters.estado = '';
+    reloadFirstPage();
+};
 const closeQrOnEscape = (event) => {
     if (event.key === 'Escape') qrGasolinera.value = null;
 };
 onMounted(() => window.addEventListener('keydown', closeQrOnEscape));
-onBeforeUnmount(() => window.removeEventListener('keydown', closeQrOnEscape));
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', closeQrOnEscape);
+    window.clearTimeout(filterTimer);
+});
 const form = useForm({
     nombre: '',
     direccion: '',
@@ -90,6 +130,41 @@ const deleteGasolinera = (gasolinera) => {
                     Nueva gasolinera
                 </button>
             </header>
+
+            <section class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_16rem_auto]" aria-label="Filtros de gasolineras">
+                <label class="text-sm font-semibold text-slate-600">
+                    Buscar gasolinera
+                    <input
+                        v-model="filters.buscar"
+                        type="search"
+                        placeholder="Nombre, dirección o código QR"
+                        class="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-amber-500"
+                        @input="scheduleFilterReload"
+                    >
+                </label>
+                <label class="text-sm font-semibold text-slate-600">
+                    Estado
+                    <select
+                        v-model="filters.estado"
+                        class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-amber-500"
+                        @change="reloadFirstPage"
+                    >
+                        <option value="">Todos</option>
+                        <option value="activo">Activas</option>
+                        <option value="inactivo">Inactivas</option>
+                    </select>
+                </label>
+                <div class="flex items-end">
+                    <button
+                        v-if="hasFilters"
+                        type="button"
+                        class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+                        @click="clearFilters"
+                    >
+                        Limpiar filtros
+                    </button>
+                </div>
+            </section>
 
             <section
                 v-if="$page.props.can_operate && formVisible"
@@ -184,7 +259,7 @@ const deleteGasolinera = (gasolinera) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="gasolinera in gasolineras.data" :key="gasolinera.id" class="hover:bg-slate-50">
+                            <tr v-for="gasolinera in filteredGasolineras" :key="gasolinera.id" class="hover:bg-slate-50">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-900">{{ gasolinera.nombre }}</td>
                                 <td class="px-5 py-4 text-sm text-slate-600">{{ gasolinera.direccion || '—' }}</td>
                                 <td class="px-5 py-4 text-sm text-slate-600">
@@ -222,9 +297,9 @@ const deleteGasolinera = (gasolinera) => {
                                     </div>
                                 </td>
                             </tr>
-                            <tr v-if="gasolineras.data.length === 0">
+                            <tr v-if="filteredGasolineras.length === 0">
                                 <td :colspan="$page.props.can_operate ? 5 : 4" class="px-5 py-10 text-center text-sm text-slate-500">
-                                    No hay gasolineras registradas.
+                                    {{ gasolineras.data.length === 0 ? 'No hay gasolineras registradas.' : 'No hay gasolineras que coincidan con los filtros.' }}
                                 </td>
                             </tr>
                         </tbody>

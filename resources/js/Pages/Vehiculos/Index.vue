@@ -43,12 +43,16 @@ const paginatedVehiculos = computed(() => {
 });
 const pageCount = computed(() => Math.ceil(filteredVehiculos.value.length / perPage));
 const pageNumbers = computed(() => Array.from({ length: pageCount.value }, (_, index) => index + 1));
+const hasFilters = computed(() => Object.values(filters).some((value) => String(value || '').trim() !== ''));
 let filterTimer;
 watch(filters, (values) => {
     currentPage.value = 1;
     window.clearTimeout(filterTimer);
     filterTimer = window.setTimeout(() => {
-        const query = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ''));
+        const query = Object.fromEntries(
+            Object.entries(values).filter(([, value]) => String(value || '').trim() !== ''),
+        );
+        query.page = 1;
         router.get('/vehiculos', query, { preserveState: true, preserveScroll: true, replace: true });
     }, 250);
 });
@@ -208,6 +212,15 @@ const deleteVehiculo = (vehiculo) => {
                     </select>
                 </label>
             </section>
+            <div v-if="hasFilters" class="flex justify-end">
+                <button
+                    type="button"
+                    class="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                    @click="filters.placa = ''; filters.buscar = ''; filters.tipo_combustible = ''; filters.activo = ''"
+                >
+                    Limpiar filtros
+                </button>
+            </div>
 
             <section
                 v-if="$page.props.can_operate && formVisible"

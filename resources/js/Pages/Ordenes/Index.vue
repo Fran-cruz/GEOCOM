@@ -66,10 +66,12 @@ watch(() => page.url, () => {
 const applyFilters = () => {
     window.clearTimeout(searchTimer);
     const cleanedParams = Object.fromEntries(
-        Object.entries(filters).filter(([, value]) => String(value || '').trim() !== ''),
+        Object.entries(filters)
+            .filter(([, value]) => String(value || '').trim() !== '')
+            .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]),
     );
     cleanedParams.page = 1;
-    router.get(route('web.ordenes.index'), cleanedParams, {
+    router.get('/ordenes', cleanedParams, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
