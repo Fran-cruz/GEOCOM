@@ -127,31 +127,29 @@ const submitCorrection = () => {
                 </div>
             </header>
 
-            <section class="grid gap-4">
-                <article class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                    <p class="text-xs font-medium text-slate-500">Tarifas vigentes</p>
-                    <p class="mt-3 text-2xl font-bold text-slate-900">{{ latestPrices.length }}</p>
-                    <p class="mt-1 text-[10px] text-slate-400">Visibles con los filtros actuales</p>
-                </article>
-            </section>
-
-            <div v-if="!correccion_disponible" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
-                La API de Railway aún no habilita la corrección manual de tarifas; los precios mostrados son de solo lectura.
-            </div>
-
-            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <article v-for="price in latestPrices" :key="price.id" class="rounded-2xl border border-[#E5E0EB]/80 bg-white p-5 shadow-sm">
+            <section class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                <article
+                    v-for="price in latestPrices"
+                    :key="price.id"
+                    class="rounded-2xl border border-slate-200/70 bg-white p-6 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-md"
+                >
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <p class="text-xs font-semibold text-[#6042A6]">{{ cityLabel(price.ciudad) }}</p>
-                            <h2 class="mt-1 text-sm font-bold text-slate-800">{{ fuelLabel(price.combustible) }}</h2>
+                            <p class="inline-flex items-center gap-2 rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+                                <span class="h-1.5 w-1.5 rounded-full bg-violet-500" aria-hidden="true" />
+                                {{ cityLabel(price.ciudad) }}
+                            </p>
+                            <h2 class="mt-3 text-base font-bold text-slate-800">{{ fuelLabel(price.combustible) }}</h2>
                         </div>
                         <StatusBadge :status="price.estado" />
                     </div>
-                    <p class="mt-4 text-2xl font-bold tracking-tight text-slate-900">{{ formatCurrency(price.precio) }} <span class="text-xs font-medium text-slate-400">/ galón</span></p>
-                    <div class="mt-3 flex items-center justify-between text-[10px] text-slate-500">
+                    <p class="tariff-price mt-5 text-3xl font-bold tracking-tight text-slate-900">
+                        {{ formatCurrency(price.precio) }}
+                        <span class="font-sans text-sm font-medium text-slate-400">/ galón</span>
+                    </p>
+                    <div class="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 text-xs text-slate-500">
                         <span>Vigente desde {{ formatDate(price.vigente_desde) }}</span>
-                        <span :class="Number(price.variacion) > 0 ? 'text-rose-600' : Number(price.variacion) < 0 ? 'text-emerald-600' : ''">
+                        <span class="shrink-0 rounded-full bg-slate-50 px-2.5 py-1 font-semibold" :class="Number(price.variacion) > 0 ? 'text-rose-600' : Number(price.variacion) < 0 ? 'text-emerald-600' : 'text-slate-500'">
                             {{ Number(price.variacion) > 0 ? '+' : '' }}{{ formatCurrency(price.variacion) }}
                         </span>
                     </div>
@@ -169,7 +167,7 @@ const submitCorrection = () => {
                 </div>
             </section>
 
-            <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+            <section class="rounded-2xl border border-slate-200/70 bg-white/95 p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-7">
                 <div class="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h2 class="text-base font-bold text-slate-900">Historial de tarifas</h2>
@@ -195,7 +193,7 @@ const submitCorrection = () => {
                 </div>
                 <div class="mt-5 overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-100">
-                        <thead class="bg-slate-50">
+                        <thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th class="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Vigencia</th>
                                 <th class="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Ciudad</th>
@@ -207,7 +205,7 @@ const submitCorrection = () => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="price in visibleHistoryRecords" :key="price.id" class="hover:bg-slate-50/70">
+                            <tr v-for="price in visibleHistoryRecords" :key="price.id" class="transition-colors hover:bg-purple-50/40">
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">{{ formatDate(price.vigente_desde) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700">{{ cityLabel(price.ciudad) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-slate-800">{{ fuelLabel(price.combustible) }}</td>
@@ -268,6 +266,7 @@ const submitCorrection = () => {
 
         </div>
 
+        <Transition name="modal">
         <div v-if="editingPrice" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4" @click.self="closeCorrection">
             <section class="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="price-correction-title">
                 <div class="flex items-start justify-between gap-4">
@@ -294,5 +293,6 @@ const submitCorrection = () => {
                 </form>
             </section>
         </div>
+        </Transition>
     </AuthenticatedLayout>
 </template>

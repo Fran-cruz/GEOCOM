@@ -330,10 +330,10 @@ const deleteConductor = (conductor) => {
                 </p>
             </section>
 
-            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <section class="overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-200">
-                        <thead class="bg-slate-50">
+                        <thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Nombre</th>
                                 <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Correo</th>
@@ -344,7 +344,7 @@ const deleteConductor = (conductor) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="conductor in paginatedConductores" :key="conductor.id" class="hover:bg-slate-50">
+                            <tr v-for="conductor in paginatedConductores" :key="conductor.id" class="transition-colors hover:bg-purple-50/40">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-900">{{ conductor.usuario?.name || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.usuario?.email || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.telefono || '—' }}</td>

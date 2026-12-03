@@ -597,10 +597,10 @@ onMounted(() => {
                 </div>
             </section>
 
-            <section class="overflow-hidden rounded-2xl border border-[#E5E0EB] bg-white shadow-sm">
+            <section class="overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-[#E5E0EB]">
-                        <thead class="bg-[#FAF9FC]">
+                        <thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th scope="col" class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">N.° de Orden</th>
                                 <th scope="col" class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Solicitud</th>
@@ -614,7 +614,7 @@ onMounted(() => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#F0EDF3]">
-                            <tr v-for="orden in ordenesVisibles" :key="orden.id" class="transition hover:bg-[#FAF9FC]">
+                            <tr v-for="orden in ordenesVisibles" :key="orden.id" class="transition-colors hover:bg-purple-50/40">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-bold text-[#6042A6]">
                                     {{ orden.numero_orden || `Orden #${orden.id}` }}
                                 </td>
@@ -652,6 +652,7 @@ onMounted(() => {
             </section>
         </section>
 
+        <Transition name="modal">
         <div
             v-if="formVisible"
             class="fixed inset-0 z-[60] flex items-end justify-center bg-[#24212D]/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
@@ -878,5 +879,6 @@ onMounted(() => {
                 </form>
             </section>
         </div>
+        </Transition>
     </AuthenticatedLayout>
 </template>

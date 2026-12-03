@@ -365,10 +365,10 @@ const deleteVehiculo = (vehiculo) => {
                 </form>
             </section>
 
-            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <section class="overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-200">
-                        <thead class="bg-slate-50">
+                        <thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Foto</th>
                                 <th scope="col" class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">Placa</th>
@@ -382,7 +382,7 @@ const deleteVehiculo = (vehiculo) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="vehiculo in paginatedVehiculos" :key="vehiculo.id" class="hover:bg-slate-50">
+                            <tr v-for="vehiculo in paginatedVehiculos" :key="vehiculo.id" class="transition-colors hover:bg-purple-50/40">
                                 <td class="px-5 py-3">
                                     <button
                                         v-if="photoAvailable(vehiculo)"
@@ -473,6 +473,7 @@ const deleteVehiculo = (vehiculo) => {
                 </div>
             </section>
         </section>
+        <Transition name="modal">
         <div
             v-if="photoPreview"
             class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-4 sm:p-8"
@@ -496,5 +497,6 @@ const deleteVehiculo = (vehiculo) => {
                 @click.stop
             >
         </div>
+        </Transition>
     </AuthenticatedLayout>
 </template>

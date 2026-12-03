@@ -296,6 +296,7 @@ const submitReopen = () => {
             </section>
         </div>
 
+        <Transition name="modal">
         <div v-if="editingDetail" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4" @click.self="closeAccounting">
             <section class="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="accounting-title">
                 <div class="flex items-start justify-between gap-4">
@@ -333,7 +334,9 @@ const submitReopen = () => {
                 </form>
             </section>
         </div>
+        </Transition>
 
+        <Transition name="modal">
         <div v-if="reopeningDetail" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4" @click.self="reopeningDetail = null">
             <section class="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="reopen-title">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-rose-600">Acción administrativa auditada</p>
@@ -351,5 +354,6 @@ const submitReopen = () => {
                 </form>
             </section>
         </div>
+        </Transition>
     </AuthenticatedLayout>
 </template>

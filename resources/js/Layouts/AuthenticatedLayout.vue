@@ -34,14 +34,14 @@ const userRoles = computed(() => {
 });
 
 const navigation = computed(() => [
-    { label: 'Dashboard', href: '/dashboard', short: 'D' },
-    { label: 'Solicitudes', href: '/solicitudes', short: 'S' },
-    { label: 'Historial', href: '/ordenes', short: 'H' },
-    { label: 'Conductores', href: '/conductores', short: 'C' },
-    { label: 'Vehículos', href: '/vehiculos', short: 'V' },
-    { label: 'Gasolineras', href: '/gasolineras', short: 'G' },
-    { label: 'Reportes', href: '/reportes', short: 'R' },
-    { label: 'Tarifas', href: '/combustibles', short: 'T' },
+    { label: 'Dashboard', href: '/dashboard', icon: 'dashboard' },
+    { label: 'Solicitudes', href: '/solicitudes', icon: 'requests' },
+    { label: 'Historial', href: '/ordenes', icon: 'history' },
+    { label: 'Conductores', href: '/conductores', icon: 'drivers' },
+    { label: 'Vehículos', href: '/vehiculos', icon: 'vehicles' },
+    { label: 'Gasolineras', href: '/gasolineras', icon: 'stations' },
+    { label: 'Reportes', href: '/reportes', icon: 'reports' },
+    { label: 'Tarifas', href: '/combustibles', icon: 'fuel' },
 ].filter((item) => !item.roles || item.roles.includes(user.value?.rol)));
 
 const roleLabel = computed(() => {
@@ -126,7 +126,7 @@ watch(currentPath, closeMobileMenu);
 </script>
 
 <template>
-    <div class="min-h-screen bg-[#FAF9FC] text-[#24212D]" style="font-family: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <div class="min-h-screen bg-slate-50/90 text-[#24212D] [background-image:radial-gradient(ellipse_at_55%_-10%,rgba(124,92,190,0.10),transparent_42%)]">
         <button
             v-if="mobileMenuOpen"
             type="button"
@@ -136,22 +136,22 @@ watch(currentPath, closeMobileMenu);
         />
 
         <aside
-            class="fixed inset-y-0 left-0 z-50 flex h-screen w-72 -translate-x-full flex-col overflow-y-auto bg-[#342052] text-white shadow-[12px_0_40px_rgba(52,32,82,0.12)] transition-transform duration-200 md:translate-x-0"
+            class="fixed inset-y-0 left-0 z-50 flex h-screen w-72 -translate-x-full flex-col overflow-y-auto bg-gradient-to-b from-[#331B5C] via-[#2B164F] to-[#21103E] text-white shadow-[12px_0_40px_rgba(52,32,82,0.12)] transition-transform duration-200 md:translate-x-0"
             :class="{ 'translate-x-0': mobileMenuOpen }"
         >
-            <div class="flex items-center justify-between border-b border-white/10 bg-[#342052] px-6 py-6">
+            <div class="flex items-center justify-between border-b border-white/10 px-6 py-6">
                 <Link
                     href="/dashboard"
-                    class="flex items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
+                    class="flex min-w-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
                     aria-label="GESTCOM, ir al dashboard"
                     @click="closeMobileMenu"
                 >
                     <img
                         src="/Images/logo-gestcom.png"
                         alt="GESTCOM"
-                        class="h-14 w-auto max-w-20 shrink-0 object-contain brightness-0 invert"
+                        class="h-12 w-auto max-w-14 shrink-0 object-contain brightness-0 invert"
                     >
-                    <span class="max-w-28 text-xs leading-5 tracking-wide text-white/75">Gestión de combustible</span>
+                    <span class="max-w-32 text-xs leading-5 tracking-wide text-white/75">Gestión de combustible</span>
                 </Link>
                 <button
                     type="button"
@@ -172,22 +172,55 @@ watch(currentPath, closeMobileMenu);
                         v-for="item in navigation"
                         :key="item.href"
                         :href="item.href"
-                        class="group flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
+                        class="group flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EEE7FA]"
                         :class="isActive(item.href)
-                            ? 'bg-[#6042A6] text-white shadow-[0_8px_24px_rgba(20,10,40,0.18)]'
-                            : 'text-white/70 hover:bg-white/8 hover:text-white'"
+                            ? 'bg-white/15 text-white shadow-sm'
+                            : 'text-white/70 hover:bg-white/10 hover:text-white hover:translate-x-0.5'"
                         :aria-current="isActive(item.href) ? 'page' : undefined"
                         @click="closeMobileMenu"
                     >
-                        <span
-                            class="grid h-8 min-w-8 place-items-center rounded-lg border text-xs font-bold transition"
-                            :class="isActive(item.href)
-                                ? 'border-white/20 bg-white/12 text-white'
-                                : 'border-white/10 bg-white/5 text-white/55 group-hover:border-white/20 group-hover:text-white'"
-                            aria-hidden="true"
-                        >
-                            {{ item.short }}
-                        </span>
+                        <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5 shrink-0" aria-hidden="true">
+                            <path
+                                v-if="item.icon === 'dashboard'"
+                                d="M4 4h6v6H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 14h6v6H4z"
+                                stroke="currentColor" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else-if="item.icon === 'requests'"
+                                d="M7 4.5h8l3 3V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V6A1.5 1.5 0 0 1 7.5 4.5ZM14 4.5V8h4M9 12h6m-6 3.5h6"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else-if="item.icon === 'history'"
+                                d="M4.5 8A8 8 0 1 1 4 13m.5-9v4h4m3.5-1v5l3 2"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else-if="item.icon === 'drivers'"
+                                d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20m6-8a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm6-7.5a3.5 3.5 0 0 1 0 6.8m2 3.2a3.5 3.5 0 0 1 2 3.2V20"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else-if="item.icon === 'vehicles'"
+                                d="m3 13 1.5-5h15L21 13v5h-2v-2H5v2H3v-5Zm2 0h14m-11-5 1-3h6l1 3M6.5 13.5h.01m11 0h.01"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else-if="item.icon === 'stations'"
+                                d="M5 20V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15M3 20h14M8 7h4v4H8zm7-1h2l2 2v8a2 2 0 0 0 4 0v-5h-3"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else-if="item.icon === 'reports'"
+                                d="M4 19.5h16M6.5 16V10m5 6V5m5 11v-8"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else
+                                d="M12 3v18m4-14.5c-1-1-2.3-1.5-4-1.5-2.2 0-4 1.2-4 3s1.8 3 4 3 4 1.2 4 3-1.8 3-4 3c-1.7 0-3-.5-4-1.5"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                        </svg>
                         <span>{{ item.label }}</span>
                         <span v-if="isActive(item.href)" class="ml-auto h-1.5 w-1.5 rounded-full bg-[#EEE7FA]" />
                     </Link>
@@ -225,7 +258,7 @@ watch(currentPath, closeMobileMenu);
         </aside>
 
         <div class="min-h-screen md:pl-72">
-            <header class="sticky top-0 z-30 border-b border-[#E5E0EB]/80 bg-white/95 backdrop-blur">
+            <header class="sticky top-0 z-30 border-b border-slate-200/60 bg-white/80 backdrop-blur-md">
                 <div class="mx-auto flex min-h-[76px] max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-9">
                     <div class="flex min-w-0 items-center gap-3">
                         <button
@@ -271,6 +304,8 @@ watch(currentPath, closeMobileMenu);
             </header>
 
             <main class="mx-auto w-full max-w-[1600px] px-4 py-7 sm:px-8 sm:py-9 lg:px-10">
+                <Transition name="page-enter" mode="out-in" appear>
+                    <div :key="currentPath">
                 <div v-if="showSuccessFlash || flash.error" class="mb-6 space-y-3">
                     <div
                         v-if="showSuccessFlash"
@@ -290,9 +325,12 @@ watch(currentPath, closeMobileMenu);
                     </div>
                 </div>
                 <slot />
+                    </div>
+                </Transition>
             </main>
         </div>
 
+        <Transition name="modal">
         <div
             v-if="profileOpen"
             class="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm"
@@ -437,5 +475,6 @@ watch(currentPath, closeMobileMenu);
                 </div>
             </section>
         </div>
+        </Transition>
     </div>
 </template>

@@ -360,6 +360,7 @@ const formatNumber = (value) => value == null
             </section>
         </section>
 
+        <Transition name="modal">
         <div
             v-if="enlargedEvidence"
             class="fixed inset-0 z-[70] flex items-center justify-center bg-[#17131F]/90 p-4 sm:p-8"
@@ -385,7 +386,9 @@ const formatNumber = (value) => value == null
                 @click.stop
             >
         </div>
+        </Transition>
 
+        <Transition name="modal">
         <div
             v-if="rehabilitationModalOpen"
             class="fixed inset-0 z-[80] flex items-center justify-center bg-[#24212D]/55 p-4 backdrop-blur-sm"
@@ -441,5 +444,6 @@ const formatNumber = (value) => value == null
                 </form>
             </section>
         </div>
+        </Transition>
     </AuthenticatedLayout>
 </template>

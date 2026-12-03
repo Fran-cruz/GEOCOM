@@ -229,10 +229,10 @@ const formatDate = (value) => {
                 </div>
             </section>
 
-            <section class="overflow-hidden rounded-2xl border border-[#E5E0EB] bg-white shadow-sm">
+            <section class="overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-[#E5E0EB]">
-                        <thead class="bg-[#FAF9FC]">
+                        <thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Solicitud</th>
                                 <th class="whitespace-nowrap px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-[#706A7A]">Conductor</th>
@@ -245,7 +245,7 @@ const formatDate = (value) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#F0EDF3]">
-                            <tr v-for="solicitud in solicitudesVisibles" :key="solicitud.id" class="transition hover:bg-[#FAF9FC]">
+                            <tr v-for="solicitud in solicitudesVisibles" :key="solicitud.id" class="transition-colors hover:bg-purple-50/40">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-bold text-[#6042A6]">Solicitud #{{ solicitud.id }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#24212D]">{{ solicitud.conductor?.usuario?.name || 'Sin conductor' }}</td>
                                 <td class="px-5 py-4">

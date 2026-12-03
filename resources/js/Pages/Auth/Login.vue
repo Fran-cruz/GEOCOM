@@ -65,7 +65,9 @@ function submit() {
                     </div>
                 </div>
 
-                <span class="brand-panel__footer">GESTCOM <span>·</span> Gestión y control</span>
+                <div class="brand-panel__footer">
+                    GESTCOM <span>·</span> Gestión de combustible
+                </div>
             </section>
 
             <section class="form-panel" aria-labelledby="login-title">
@@ -73,7 +75,7 @@ function submit() {
                     <div class="login-brand">
                         <img
                             src="/Images/logo-gestcom.png"
-                            alt="GESTCOM"
+                            alt="GESTCOM · Gestión de combustible"
                             class="login-brand__logo"
                         >
                         <span class="form-heading__badge">BIENVENIDO</span>
@@ -259,7 +261,7 @@ function submit() {
                 <footer class="form-panel__footer">
                     <span>© {{ new Date().getFullYear() }} GESTCOM</span>
                     <span class="form-panel__footer-dot"></span>
-                    <span>Portal de gestión institucional</span>
+                    <span>Gestión de combustible</span>
                 </footer>
             </section>
         </div>
@@ -291,7 +293,7 @@ function submit() {
         radial-gradient(ellipse at 12% 8%, rgba(96, 66, 166, 0.045), transparent 34%),
         var(--fondo);
     color: var(--texto_principal);
-    font-family: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .login-shell {
@@ -397,7 +399,8 @@ function submit() {
 .brand-panel__message h1 {
     margin: 24px 0 16px;
     font-size: clamp(38px, 4vw, 50px);
-    font-weight: 650;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-weight: 700;
     letter-spacing: -0.045em;
     line-height: 1.13;
 }
@@ -435,14 +438,8 @@ function submit() {
 }
 
 .brand-panel__footer {
-    color: rgba(255, 255, 255, 0.48);
-    font-size: 10px;
-    letter-spacing: 0.08em;
-}
-
-.brand-panel__footer span {
-    padding: 0 5px;
-    color: var(--marca_claro);
+    display: flex;
+    align-items: center;
 }
 
 .form-panel {
@@ -470,8 +467,7 @@ function submit() {
 .login-brand__logo {
     display: block;
     width: auto;
-    height: 56px;
-    object-fit: contain;
+    min-height: 56px;
 }
 
 .form-heading {
@@ -489,6 +485,7 @@ function submit() {
     margin: 0 0 8px;
     color: var(--texto_principal);
     font-size: 40px;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
     font-weight: 700;
     letter-spacing: -0.04em;
     line-height: 1.2;

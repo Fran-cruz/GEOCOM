@@ -467,7 +467,7 @@ function orderDestination(order) {
                 </div>
             </section>
 
-            <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <section class="overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
                     <div>
                         <p class="text-[9px] font-bold uppercase tracking-[0.14em] text-[#6042A6]">Detalle</p>
@@ -489,7 +489,7 @@ function orderDestination(order) {
                 </div>
                 <div v-else class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-slate-100">
-                        <thead class="bg-slate-50">
+                        <thead class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Orden</th>
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Fecha</th>
@@ -502,7 +502,7 @@ function orderDestination(order) {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="order in ordenes.data" :key="order.id" class="transition hover:bg-slate-50/70">
+                            <tr v-for="order in ordenes.data" :key="order.id" class="transition-colors hover:bg-purple-50/40">
                                 <td class="whitespace-nowrap px-5 py-3.5">
                                     <Link :href="`/ordenes/${order.id}`" class="text-xs font-bold text-[#6042A6] hover:underline">
                                         {{ order.numero_orden || `Orden #${order.id}` }}
