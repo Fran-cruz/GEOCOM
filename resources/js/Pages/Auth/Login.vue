@@ -467,7 +467,9 @@ function submit() {
 .login-brand__logo {
     display: block;
     width: auto;
-    min-height: 56px;
+    height: 80px;
+    max-width: 100%;
+    object-fit: contain;
 }
 
 .form-heading {
@@ -780,6 +782,12 @@ function submit() {
 @media (max-width: 380px) {
     .login-page {
         padding: 12px;
+    }
+
+    @media (min-width: 640px) {
+        .login-brand__logo {
+            height: 96px;
+        }
     }
 
     .form-panel {

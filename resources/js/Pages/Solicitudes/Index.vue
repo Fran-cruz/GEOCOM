@@ -292,7 +292,7 @@ const formatDate = (value) => {
                         </tbody>
                     </table>
                 </div>
-                <div class="border-t border-[#E5E0EB] px-5 py-3">
+                <div class="mt-6 flex justify-center">
                     <Pagination :links="solicitudes.links" />
                 </div>
             </section>

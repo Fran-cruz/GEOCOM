@@ -403,7 +403,7 @@ const getOrdenDestino = (orden) => {
                         <div>
                             <h2 class="text-base font-bold tracking-tight text-slate-900">Últimas solicitudes pendientes</h2>
                         </div>
-                        <Link href="/solicitudes" class="shrink-0 rounded-xl bg-purple-50 px-3.5 py-1.5 text-xs font-bold text-[#6042A6] transition-all hover:bg-[#6042A6] hover:text-white">
+                        <Link href="/solicitudes" class="purple-outline-action shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all">
                             Ver todas
                         </Link>
                     </div>
@@ -442,7 +442,7 @@ const getOrdenDestino = (orden) => {
                         <div>
                             <h2 class="text-base font-bold tracking-tight text-slate-900">Últimas órdenes asignadas</h2>
                         </div>
-                        <Link href="/ordenes" class="shrink-0 rounded-xl bg-purple-50 px-3.5 py-1.5 text-xs font-bold text-[#6042A6] transition-all hover:bg-[#6042A6] hover:text-white">
+                        <Link href="/ordenes" class="purple-outline-action shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all">
                             Ver todas
                         </Link>
                     </div>

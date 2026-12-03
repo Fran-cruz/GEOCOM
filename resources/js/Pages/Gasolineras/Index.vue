@@ -110,6 +110,15 @@ const deleteGasolinera = (gasolinera) => {
         router.delete(`/gasolineras/${gasolinera.id}`, { preserveScroll: true });
     }
 };
+const isRecordActive = (gasolinera) => gasolinera.activo === true || gasolinera.activo === 1 || gasolinera.activo === '1';
+const toggleGasolineraStatus = (gasolinera) => {
+    if (isRecordActive(gasolinera)) {
+        deleteGasolinera(gasolinera);
+        return;
+    }
+
+    router.put(`/gasolineras/${gasolinera.id}`, { activo: true }, { preserveScroll: true });
+};
 </script>
 
 <template>
@@ -117,15 +126,13 @@ const deleteGasolinera = (gasolinera) => {
         <section class="space-y-6">
             <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p class="text-sm font-semibold uppercase tracking-wide text-amber-600">Administración</p>
-                    <h1 class="mt-1 text-2xl font-bold text-slate-900">Gasolineras</h1>
-                    <p class="mt-1 text-sm text-slate-600">Consulta y administra las estaciones afiliadas.</p>
+                    <h1 class="text-2xl font-bold text-slate-900">Gasolineras</h1>
                 </div>
                 <button
                     v-if="$page.props.can_operate"
                     type="button"
                     @click="createGasolinera"
-                    class="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    class="rounded-lg bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4E338E] focus:outline-none focus:ring-2 focus:ring-[#6042A6]/40"
                 >
                     Nueva gasolinera
                 </button>
@@ -158,7 +165,7 @@ const deleteGasolinera = (gasolinera) => {
                     <button
                         v-if="hasFilters"
                         type="button"
-                        class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+                        class="w-full rounded-xl bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-300 sm:w-auto"
                         @click="clearFilters"
                     >
                         Limpiar filtros
@@ -177,13 +184,6 @@ const deleteGasolinera = (gasolinera) => {
                         </h2>
                         <p class="mt-1 text-sm text-slate-500">Completa los datos de la estación afiliada.</p>
                     </div>
-                    <button
-                        type="button"
-                        @click="closeForm"
-                        class="rounded-md px-2 py-1 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                    >
-                        Cerrar
-                    </button>
                 </div>
 
                 <form @submit.prevent="submitForm" class="grid gap-4 sm:grid-cols-2">
@@ -238,7 +238,7 @@ const deleteGasolinera = (gasolinera) => {
                         <button
                             type="submit"
                             :disabled="form.processing"
-                            class="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+                            class="rounded-lg bg-[#6042A6] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#4E338E] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             {{ form.processing ? 'Guardando...' : (editingGasolinera ? 'Guardar cambios' : 'Crear gasolinera') }}
                         </button>
@@ -279,20 +279,32 @@ const deleteGasolinera = (gasolinera) => {
                                     <StatusBadge :status="gasolinera.activo ? 'Activo' : 'Inactivo'" />
                                 </td>
                                 <td v-if="$page.props.can_operate" class="whitespace-nowrap px-5 py-4 text-right">
-                                    <div class="flex justify-end gap-2">
+                                    <div class="flex justify-end gap-3">
                                         <button
                                             type="button"
                                             @click="editGasolinera(gasolinera)"
-                                            class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                                            class="purple-outline-action rounded-lg px-3 py-2 text-xs font-semibold transition"
                                         >
                                             Editar
                                         </button>
                                         <button
                                             type="button"
-                                            @click="deleteGasolinera(gasolinera)"
-                                            class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                            role="switch"
+                                            :aria-checked="isRecordActive(gasolinera)"
+                                            :aria-label="`${isRecordActive(gasolinera) ? 'Desactivar' : 'Activar'} gasolinera ${gasolinera.nombre}`"
+                                            @click="toggleGasolineraStatus(gasolinera)"
+                                            class="inline-flex items-center gap-2 rounded-full text-xs font-medium text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40"
                                         >
-                                            Desactivar
+                                            <span
+                                                class="relative h-6 w-11 rounded-full transition-colors duration-200"
+                                                :class="isRecordActive(gasolinera) ? 'bg-[#6042A6]' : 'bg-slate-300'"
+                                            >
+                                                <span
+                                                    class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200"
+                                                    :class="isRecordActive(gasolinera) ? 'translate-x-5' : 'translate-x-0.5'"
+                                                />
+                                            </span>
+                                            {{ isRecordActive(gasolinera) ? 'Activo' : 'Inactivo' }}
                                         </button>
                                     </div>
                                 </td>

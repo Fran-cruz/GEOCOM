@@ -1,6 +1,6 @@
 <script setup>
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, reactive, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import Pagination from '@/Components/Pagination.vue';
@@ -83,20 +83,33 @@ const estados = [
     { value: 'vencida', label: 'Vencida' },
 ];
 
-const summaryCards = computed(() => [
+const carouselPage = ref(0);
+const onTimePercentage = computed(() => {
+    const aTiempo = Number(props.resumen.cumplidas_a_tiempo) || 0;
+    const tarde = Number(props.resumen.completadas_tarde) || 0;
+    const vencida = Number(props.resumen.vencidas) || 0;
+    const totalEvaluable = aTiempo + tarde + vencida;
+
+    return totalEvaluable > 0 ? ((aTiempo / totalEvaluable) * 100).toFixed(1) : '0.0';
+});
+const primaryCards = computed(() => [
+    {
+        label: 'Cumplimiento a tiempo',
+        value: `${onTimePercentage.value}%`,
+        metrics: [
+            { label: 'A tiempo', value: numberFormat(props.resumen.cumplidas_a_tiempo) },
+            { label: 'Tarde', value: numberFormat(props.resumen.completadas_tarde) },
+            { label: 'Vencida', value: numberFormat(props.resumen.vencidas) },
+        ],
+        accent: 'bg-rose-50 text-rose-700',
+        icon: 'compliance',
+    },
     {
         label: 'Monto total',
         value: formatCurrency(props.resumen.monto_total),
-        detail: `${Number(props.resumen.cantidad_ordenes || 0)} órdenes ejecutadas`,
+        detail: `${numberFormat(props.resumen.cantidad_ordenes)} órdenes ejecutadas`,
         accent: 'bg-[#EEE7FA] text-[#6042A6]',
         icon: 'currency',
-    },
-    {
-        label: 'Monto real conciliado',
-        value: formatCurrency(props.resumen.monto_contabilizado),
-        detail: `${numberFormat(props.resumen.detalles_conciliados)} detalles cerrados`,
-        accent: 'bg-violet-50 text-violet-700',
-        icon: 'reconciled',
     },
     {
         label: 'Órdenes ejecutadas',
@@ -105,37 +118,65 @@ const summaryCards = computed(() => [
         accent: 'bg-emerald-50 text-emerald-700',
         icon: 'orders',
     },
-    {
-        label: 'Galones totales',
-        value: numberFormat(props.resumen.galones_total, 2),
-        detail: `${numberFormat(props.resumen.litros_total, 2)} litros estimados`,
-        accent: 'bg-blue-50 text-blue-700',
-        icon: 'fuel',
-    },
-    {
-        label: 'Kilómetros estimados',
-        value: numberFormat(props.resumen.km_total, 2),
-        detail: 'Distancia estimada recorrida',
-        accent: 'bg-cyan-50 text-cyan-700',
-        icon: 'distance',
-    },
-    {
-        label: 'Precio promedio / galón',
-        value: props.resumen.precio_promedio_galon === null
-            ? '—'
-            : formatCurrency(props.resumen.precio_promedio_galon),
-        detail: 'Según combustible y fecha',
-        accent: 'bg-amber-50 text-amber-700',
-        icon: 'average',
-    },
-    {
-        label: 'Cumplimiento a tiempo',
-        value: `${numberFormat(props.resumen.cumplimiento_pct, 1)}%`,
-        detail: `${numberFormat(props.resumen.cumplidas_a_tiempo)} a tiempo · ${numberFormat(props.resumen.completadas_tarde)} tarde · ${numberFormat(props.resumen.vencidas)} vencidas`,
-        accent: 'bg-rose-50 text-rose-700',
-        icon: 'compliance',
-    },
 ]);
+
+const carouselCards = computed(() => [
+    ...props.por_combustible.map((item, index) => ({
+        id: `combustible-${item.tipo_combustible || index}`,
+        category: 'Consumo por combustible',
+        title: fuelLabel(item.tipo_combustible),
+        orders: item.cantidad_ordenes,
+        amount: item.monto_total,
+        gallons: item.galones_total,
+    })),
+    ...props.por_mes.map((item, index) => ({
+        id: `mes-${item.mes || index}`,
+        category: 'Resumen mensual',
+        title: item.mes || 'Período',
+        orders: item.cantidad_ordenes,
+        amount: item.monto_total,
+        gallons: item.galones_total,
+    })),
+    ...props.por_vehiculo.map((item, index) => ({
+        id: `vehiculo-${item.id || index}`,
+        category: 'Resumen por vehículo',
+        title: [item.placa, item.descripcion].filter(Boolean).join(' · ') || 'Vehículo',
+        orders: item.cantidad_ordenes,
+        amount: item.monto_total,
+        gallons: item.galones_total,
+    })),
+    ...props.top_conductores.map((item, index) => ({
+        id: `conductor-${item.id || index}`,
+        category: 'Resumen por conductor',
+        title: item.nombre || item.nombre_conductor || 'Conductor',
+        orders: item.cantidad_ordenes,
+        amount: item.monto_total,
+        gallons: item.galones_total,
+    })),
+    ...props.top_gasolineras.map((item, index) => ({
+        id: `gasolinera-${item.id || index}`,
+        category: 'Resumen por gasolinera',
+        title: item.nombre || item.nombre_gasolinera || 'Gasolinera',
+        orders: item.cantidad_ordenes,
+        amount: item.monto_total,
+        gallons: item.galones_total,
+    })),
+]);
+const carouselPageCount = computed(() => Math.max(1, Math.ceil(carouselCards.value.length / 4)));
+const visibleCarouselCards = computed(() => {
+    const total = carouselCards.value.length;
+    if (!total) return [];
+
+    return Array.from({ length: Math.min(4, total) }, (_, index) => (
+        carouselCards.value[(carouselPage.value * 4 + index) % total]
+    ));
+});
+const previousCarouselPage = () => {
+    carouselPage.value = (carouselPage.value - 1 + carouselPageCount.value) % carouselPageCount.value;
+};
+const nextCarouselPage = () => {
+    carouselPage.value = (carouselPage.value + 1) % carouselPageCount.value;
+};
 
 const fuelSummaries = computed(() => {
     const categories = [
@@ -191,6 +232,7 @@ watch(() => props.filtros, (value) => {
     Object.keys(filters).forEach((key) => {
         filters[key] = value[key] || '';
     });
+    carouselPage.value = 0;
 }, { deep: true });
 
 const clearFilters = () => {
@@ -249,11 +291,7 @@ function orderDestination(order) {
         <div class="space-y-6">
             <header class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
-                    <span class="inline-flex rounded-full bg-[#EEE7FA] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#6042A6]">
-                        Análisis institucional
-                    </span>
-                    <h1 class="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Reportes operativos</h1>
-                    <p class="mt-1.5 text-sm text-slate-500">Analiza consumo, cumplimiento y actividad de las órdenes.</p>
+                    <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Reportes operativos</h1>
                 </div>
                 <a
                     :href="exportPdfUrl"
@@ -276,7 +314,7 @@ function orderDestination(order) {
                     </div>
                     <button
                         type="button"
-                        class="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
+                        class="rounded-xl bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-300"
                         @click="clearFilters"
                     >
                         Limpiar filtros
@@ -351,11 +389,15 @@ function orderDestination(order) {
                 </div>
             </section>
 
-            <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7" aria-label="Resumen ejecutivo">
-                <article v-for="card in summaryCards" :key="card.label" class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+            <section class="grid gap-5 lg:grid-cols-3" aria-label="Indicadores principales">
+                <article
+                    v-for="card in primaryCards"
+                    :key="card.label"
+                    class="rounded-2xl border border-slate-200/70 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]"
+                >
                     <div class="flex items-start justify-between gap-2">
-                        <p class="text-[11px] font-medium leading-5 text-slate-500">{{ card.label }}</p>
-                        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl" :class="card.accent">
+                        <p class="text-sm font-semibold leading-5 text-slate-500">{{ card.label }}</p>
+                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl" :class="card.accent">
                             <svg v-if="card.icon === 'currency'" viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
                                 <path d="M10 3v14m4-10c0-1.1-1.8-2-4-2S6 5.9 6 7s1.8 2 4 2 4 .9 4 2-1.8 2-4 2-4-.9-4-2" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" />
                             </svg>
@@ -363,29 +405,95 @@ function orderDestination(order) {
                                 <path d="M5 3.5h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.4" />
                                 <path d="M7 7h6M7 10h6m-6 3h3" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" />
                             </svg>
-                            <svg v-else-if="card.icon === 'fuel'" viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
-                                <path d="M4 16V5a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 12 5v11m-8 0h9m-7-9h3m5-1 2 2v5a1.5 1.5 0 0 1-3 0v-2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" />
-                            </svg>
-                            <svg v-else-if="card.icon === 'distance'" viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
-                                <path d="M4 15.5 15.5 4M5 5h4M15 15h-4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
-                                <circle cx="4.5" cy="15.5" r="1.5" stroke="currentColor" stroke-width="1.3" />
-                                <circle cx="15.5" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.3" />
-                            </svg>
-                            <svg v-else-if="card.icon === 'average'" viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
-                                <path d="M4 15.5h12M6 12l3-3 2 2 4-5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
-                            </svg>
-                            <svg v-else-if="card.icon === 'reconciled'" viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
-                                <path d="M10 3v14m4-10c0-1.1-1.8-2-4-2S6 5.9 6 7s1.8 2 4 2 4 .9 4 2-1.8 2-4 2-4-.9-4-2" stroke="currentColor" stroke-linecap="round" stroke-width="1.4" />
-                            </svg>
                             <svg v-else viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
                                 <path d="M10 2.8 16 5v4.8c0 3.5-2.5 6.1-6 7.4-3.5-1.3-6-3.9-6-7.4V5l6-2.2Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.4" />
                                 <path d="m7.2 9.8 1.8 1.8 3.8-4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
                             </svg>
                         </span>
                     </div>
-                    <p class="mt-3 truncate text-xl font-bold tracking-tight text-slate-900">{{ card.value }}</p>
-                    <p class="mt-1.5 line-clamp-2 min-h-8 text-[10px] leading-4 text-slate-400">{{ card.detail }}</p>
+                    <p class="mt-4 truncate text-2xl font-bold tracking-tight text-slate-900">{{ card.value }}</p>
+                    <dl v-if="card.metrics" class="mt-4 space-y-2.5 border-t border-slate-100 pt-4">
+                        <div
+                            v-for="metric in card.metrics"
+                            :key="metric.label"
+                            class="flex items-center justify-between gap-3 text-sm"
+                        >
+                            <dt class="text-slate-500">{{ metric.label }}</dt>
+                            <dd class="font-semibold text-slate-800">{{ metric.value }}</dd>
+                        </div>
+                    </dl>
+                    <p v-else class="mt-2 text-sm text-slate-500">{{ card.detail }}</p>
                 </article>
+            </section>
+
+            <section class="space-y-4" aria-label="Resumen detallado del período">
+                <header class="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.14em] text-[#6042A6]">Explorar</p>
+                        <h2 class="mt-1 text-lg font-bold tracking-tight text-slate-900">Resumen por categoría</h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            aria-label="Tarjetas anteriores"
+                            class="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-xl font-semibold text-slate-700 shadow-sm transition hover:border-[#6042A6]/30 hover:bg-[#EEE7FA] hover:text-[#6042A6] disabled:cursor-not-allowed disabled:opacity-40"
+                            :disabled="carouselCards.length === 0"
+                            @click="previousCarouselPage"
+                        >
+                            ‹
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Tarjetas siguientes"
+                            class="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-xl font-semibold text-slate-700 shadow-sm transition hover:border-[#6042A6]/30 hover:bg-[#EEE7FA] hover:text-[#6042A6] disabled:cursor-not-allowed disabled:opacity-40"
+                            :disabled="carouselCards.length === 0"
+                            @click="nextCarouselPage"
+                        >
+                            ›
+                        </button>
+                    </div>
+                </header>
+
+                <div v-if="visibleCarouselCards.length" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <article
+                        v-for="card in visibleCarouselCards"
+                        :key="card.id"
+                        class="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]"
+                    >
+                        <p class="text-xs font-semibold uppercase tracking-wide text-[#6042A6]">{{ card.category }}</p>
+                        <h3 class="mt-2 truncate text-lg font-bold text-slate-900" :title="card.title">{{ card.title }}</h3>
+                        <dl class="mt-5 space-y-3">
+                            <div class="flex items-center justify-between gap-3 text-sm">
+                                <dt class="text-slate-500">Órdenes</dt>
+                                <dd class="font-semibold text-slate-800">{{ numberFormat(card.orders) }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 text-sm">
+                                <dt class="text-slate-500">Monto</dt>
+                                <dd class="font-semibold text-slate-800">{{ formatCurrency(card.amount) }}</dd>
+                            </div>
+                            <div v-if="card.gallons !== undefined" class="flex items-center justify-between gap-3 text-sm">
+                                <dt class="text-slate-500">Galones estimados</dt>
+                                <dd class="font-semibold text-slate-800">{{ numberFormat(card.gallons, 2) }}</dd>
+                            </div>
+                        </dl>
+                    </article>
+                </div>
+                <p v-else class="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-8 text-center text-sm text-slate-500">
+                    No hay resúmenes para mostrar con los filtros seleccionados.
+                </p>
+
+                <nav v-if="carouselCards.length" class="flex justify-center gap-2" aria-label="Páginas del resumen">
+                    <button
+                        v-for="pageNumber in carouselPageCount"
+                        :key="pageNumber"
+                        type="button"
+                        class="h-2.5 rounded-full transition-all"
+                        :class="carouselPage === pageNumber - 1 ? 'w-7 bg-[#6042A6]' : 'w-2.5 bg-slate-300 hover:bg-slate-400'"
+                        :aria-label="`Ir a la página ${pageNumber}`"
+                        :aria-current="carouselPage === pageNumber - 1 ? 'page' : undefined"
+                        @click="carouselPage = pageNumber - 1"
+                    />
+                </nav>
             </section>
 
             <section class="grid gap-5 xl:grid-cols-2">
@@ -496,9 +604,9 @@ function orderDestination(order) {
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Conductor</th>
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Gasolinera</th>
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Vehículo / destino</th>
+                                <th class="px-5 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Galones estimados</th>
                                 <th class="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Estado</th>
                                 <th class="px-5 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Autorizado</th>
-                                <th class="px-5 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Real conciliado</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -512,12 +620,12 @@ function orderDestination(order) {
                                 <td class="whitespace-nowrap px-5 py-3.5 text-xs text-slate-700">{{ order.conductor?.usuario?.name || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-3.5 text-xs text-slate-700">{{ order.gasolinera?.nombre || '—' }}</td>
                                 <td class="max-w-56 truncate px-5 py-3.5 text-xs text-slate-600">{{ orderDestination(order) }}</td>
+                                <td class="whitespace-nowrap px-5 py-3.5 text-right text-xs font-semibold text-slate-800">
+                                    {{ numberFormat((order.detalles || []).reduce((total, detail) => total + Number(detail.galones_estimados || 0), 0), 2) }}
+                                </td>
                                 <td class="whitespace-nowrap px-5 py-3.5"><StatusBadge :status="order.estado || 'pendiente'" /></td>
                                 <td class="whitespace-nowrap px-5 py-3.5 text-right text-xs font-semibold text-slate-800">
                                     {{ formatCurrency((order.detalles || []).reduce((total, detail) => total + Number(detail.monto || 0), 0)) }}
-                                </td>
-                                <td class="whitespace-nowrap px-5 py-3.5 text-right text-xs font-semibold text-emerald-700">
-                                    {{ formatCurrency((order.detalles || []).reduce((total, detail) => total + (detail.conciliacion?.estado === 'cerrada' ? Number(detail.conciliacion.monto_real || 0) : 0), 0)) }}
                                 </td>
                             </tr>
                         </tbody>

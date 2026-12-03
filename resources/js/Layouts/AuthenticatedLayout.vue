@@ -273,10 +273,7 @@ watch(currentPath, closeMobileMenu);
                             </svg>
                         </button>
                         <div class="min-w-0">
-                            <span class="inline-flex rounded-full bg-[#EEE7FA] px-2.5 py-1.5 text-xs font-bold uppercase tracking-[0.14em] text-[#6042A6]">
-                                Gestión de combustible
-                            </span>
-                            <p class="mt-1 truncate text-base font-semibold text-[#24212D]">
+                            <p class="truncate text-base font-semibold text-[#24212D]">
                                 {{ user ? `Bienvenido, ${user.name}` : 'Bienvenido a GESTCOM' }}
                             </p>
                         </div>

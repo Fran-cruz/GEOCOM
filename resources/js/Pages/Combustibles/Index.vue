@@ -139,7 +139,10 @@ const submitCorrection = () => {
                             </p>
                             <h2 class="mt-3 text-base font-bold text-slate-800">{{ fuelLabel(price.combustible) }}</h2>
                         </div>
-                        <StatusBadge :status="price.estado" />
+                        <StatusBadge
+                            v-if="String(price.estado || '').toLocaleLowerCase().replace(/[_-]+/g, ' ').trim() !== 'sin verificar'"
+                            :status="price.estado"
+                        />
                     </div>
                     <p class="tariff-price mt-5 text-3xl font-bold tracking-tight text-slate-900">
                         {{ formatCurrency(price.precio) }}
@@ -197,9 +200,7 @@ const submitCorrection = () => {
                                 <th class="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Ciudad</th>
                                 <th class="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Combustible</th>
                                 <th class="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Precio</th>
-                                <th class="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Variación</th>
                                 <th class="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">Fuente / estado</th>
-                                <th class="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Acción</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
@@ -208,18 +209,13 @@ const submitCorrection = () => {
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700">{{ cityLabel(price.ciudad) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-slate-800">{{ fuelLabel(price.combustible) }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5 text-right text-xs font-semibold text-slate-800">{{ formatCurrency(price.precio) }}</td>
-                                <td class="whitespace-nowrap px-4 py-3.5 text-right text-xs text-slate-600">{{ price.variacion == null ? '—' : `${Number(price.variacion) > 0 ? '+' : ''}${formatCurrency(price.variacion)}` }}</td>
                                 <td class="whitespace-nowrap px-4 py-3.5">
                                     <p class="text-[10px] text-slate-500">{{ price.fuente || '—' }}</p>
                                     <StatusBadge :status="price.estado" />
                                 </td>
-                                <td class="whitespace-nowrap px-4 py-3.5 text-right">
-                                    <button v-if="canCorrect(price)" type="button" class="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-[#6042A6] hover:bg-[#EEE7FA]" @click="openCorrection(price)">Corregir</button>
-                                    <span v-else class="text-[10px] text-slate-300">—</span>
-                                </td>
                             </tr>
                             <tr v-if="visibleHistoryRecords.length === 0">
-                                <td colspan="7" class="px-5 py-10 text-center text-sm text-slate-500">No hay tarifas registradas para estos filtros.</td>
+                                <td colspan="5" class="px-5 py-10 text-center text-sm text-slate-500">No hay tarifas registradas para estos filtros.</td>
                             </tr>
                         </tbody>
                     </table>

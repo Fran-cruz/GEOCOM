@@ -163,3 +163,15 @@
         animation-iteration-count: 1 !important;
     }
 }
+
+.purple-outline-action {
+    border: 1px solid #e9d5ff;
+    background-color: #faf5ff;
+    color: #5b3e9e;
+}
+
+.purple-outline-action:hover {
+    border-color: #6042a6;
+    background-color: #6042a6;
+    color: #fff;
+}

@@ -169,6 +169,15 @@ const deleteVehiculo = (vehiculo) => {
         router.delete(`/vehiculos/${vehiculo.id}`, { preserveScroll: true });
     }
 };
+const isRecordActive = (vehiculo) => vehiculo.activo === true || vehiculo.activo === 1 || vehiculo.activo === '1';
+const toggleVehiculoStatus = (vehiculo) => {
+    if (isRecordActive(vehiculo)) {
+        deleteVehiculo(vehiculo);
+        return;
+    }
+
+    router.put(`/vehiculos/${vehiculo.id}`, { activo: true }, { preserveScroll: true });
+};
 </script>
 
 <template>
@@ -176,15 +185,13 @@ const deleteVehiculo = (vehiculo) => {
         <section class="space-y-6">
             <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p class="text-sm font-semibold uppercase tracking-wide text-amber-600">Administración</p>
-                    <h1 class="mt-1 text-2xl font-bold text-slate-900">Vehículos</h1>
-                    <p class="mt-1 text-sm text-slate-600">Consulta y administra la flota vehicular.</p>
+                    <h1 class="text-2xl font-bold text-slate-900">Vehículos</h1>
                 </div>
                 <button
                     v-if="$page.props.can_operate"
                     type="button"
                     @click="createVehiculo"
-                    class="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    class="rounded-lg bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#4E338E] focus:outline-none focus:ring-2 focus:ring-[#6042A6]/40"
                 >
                     Nuevo vehículo
                 </button>
@@ -357,7 +364,7 @@ const deleteVehiculo = (vehiculo) => {
                         <button
                             type="submit"
                             :disabled="form.processing"
-                            class="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+                            class="rounded-lg bg-[#6042A6] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#4E338E] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             {{ form.processing ? 'Guardando...' : (editingVehiculo ? 'Guardar cambios' : 'Crear vehículo') }}
                         </button>
@@ -416,20 +423,32 @@ const deleteVehiculo = (vehiculo) => {
                                     <StatusBadge :status="vehiculo.activo ? 'Activo' : 'Inactivo'" />
                                 </td>
                                 <td v-if="$page.props.can_operate" class="whitespace-nowrap px-5 py-4 text-right">
-                                    <div class="flex justify-end gap-2">
+                                    <div class="flex justify-end gap-3">
                                         <button
                                             type="button"
                                             @click="editVehiculo(vehiculo)"
-                                            class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                                            class="purple-outline-action rounded-lg px-3 py-2 text-xs font-semibold transition"
                                         >
                                             Editar
                                         </button>
                                         <button
                                             type="button"
-                                            @click="deleteVehiculo(vehiculo)"
-                                            class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                            role="switch"
+                                            :aria-checked="isRecordActive(vehiculo)"
+                                            :aria-label="`${isRecordActive(vehiculo) ? 'Desactivar' : 'Activar'} vehículo ${vehiculo.placa}`"
+                                            @click="toggleVehiculoStatus(vehiculo)"
+                                            class="inline-flex items-center gap-2 rounded-full text-xs font-medium text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40"
                                         >
-                                            Desactivar
+                                            <span
+                                                class="relative h-6 w-11 rounded-full transition-colors duration-200"
+                                                :class="isRecordActive(vehiculo) ? 'bg-[#6042A6]' : 'bg-slate-300'"
+                                            >
+                                                <span
+                                                    class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200"
+                                                    :class="isRecordActive(vehiculo) ? 'translate-x-5' : 'translate-x-0.5'"
+                                                />
+                                            </span>
+                                            {{ isRecordActive(vehiculo) ? 'Activo' : 'Inactivo' }}
                                         </button>
                                     </div>
                                 </td>

@@ -139,6 +139,15 @@ const deleteConductor = (conductor) => {
         router.delete(`/conductores/${conductor.id}`, { preserveScroll: true });
     }
 };
+const isRecordActive = (conductor) => conductor.activo === true || conductor.activo === 1 || conductor.activo === '1';
+const toggleConductorStatus = (conductor) => {
+    if (isRecordActive(conductor)) {
+        deleteConductor(conductor);
+        return;
+    }
+
+    router.put(`/conductores/${conductor.id}`, { activo: true }, { preserveScroll: true });
+};
 </script>
 
 <template>
@@ -146,15 +155,13 @@ const deleteConductor = (conductor) => {
         <section class="space-y-6">
             <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <p class="text-sm font-semibold uppercase tracking-wide text-amber-600">Administración</p>
-                    <h1 class="mt-1 text-2xl font-bold text-slate-900">Conductores</h1>
-                    <p class="mt-1 text-sm text-slate-600">Consulta y administra los conductores registrados.</p>
+                    <h1 class="text-2xl font-bold text-slate-900">Conductores</h1>
                 </div>
                 <button
                     v-if="$page.props.can_operate"
                     type="button"
                     @click="createConductor"
-                    class="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    class="rounded-lg bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#4E338E] focus:outline-none focus:ring-2 focus:ring-[#6042A6]/40"
                 >
                     Nuevo conductor
                 </button>
@@ -264,7 +271,7 @@ const deleteConductor = (conductor) => {
                         <button
                             type="submit"
                             :disabled="form.processing"
-                            class="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+                            class="rounded-lg bg-[#6042A6] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#4E338E] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             {{ form.processing ? 'Guardando...' : (editingConductor ? 'Guardar cambios' : 'Crear conductor') }}
                         </button>
@@ -353,20 +360,32 @@ const deleteConductor = (conductor) => {
                                     <StatusBadge :status="conductor.activo ? 'Activo' : 'Inactivo'" />
                                 </td>
                                 <td v-if="$page.props.can_operate" class="whitespace-nowrap px-5 py-4 text-right">
-                                    <div class="flex justify-end gap-2">
+                                    <div class="flex justify-end gap-3">
                                         <button
                                             type="button"
                                             @click="editConductor(conductor)"
-                                            class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                                            class="purple-outline-action rounded-lg px-3 py-2 text-xs font-semibold transition"
                                         >
                                             Editar
                                         </button>
                                         <button
                                             type="button"
-                                            @click="deleteConductor(conductor)"
-                                            class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                            role="switch"
+                                            :aria-checked="isRecordActive(conductor)"
+                                            :aria-label="`${isRecordActive(conductor) ? 'Desactivar' : 'Activar'} ${conductor.usuario?.name || 'conductor'}`"
+                                            @click="toggleConductorStatus(conductor)"
+                                            class="inline-flex items-center gap-2 rounded-full text-xs font-medium text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40"
                                         >
-                                            Desactivar
+                                            <span
+                                                class="relative h-6 w-11 rounded-full transition-colors duration-200"
+                                                :class="isRecordActive(conductor) ? 'bg-[#6042A6]' : 'bg-slate-300'"
+                                            >
+                                                <span
+                                                    class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200"
+                                                    :class="isRecordActive(conductor) ? 'translate-x-5' : 'translate-x-0.5'"
+                                                />
+                                            </span>
+                                            {{ isRecordActive(conductor) ? 'Activo' : 'Inactivo' }}
                                         </button>
                                     </div>
                                 </td>
