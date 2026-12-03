@@ -1,8 +1,7 @@
 <script setup>
 import { useForm, router, usePage } from '@inertiajs/vue3';
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import { hideBrokenImage, mediaUrl } from '@/utils/mediaUrl';
 
@@ -21,8 +20,32 @@ const filters = reactive({
     tipo_combustible: props.filtros.tipo_combustible || '',
     activo: props.filtros.activo ?? '',
 });
+const perPage = 10;
+const currentPage = ref(1);
+const filteredVehiculos = computed(() => {
+    const plateSearch = filters.placa.trim().toLocaleLowerCase();
+    const textSearch = filters.buscar.trim().toLocaleLowerCase();
+
+    return (props.vehiculos.data || []).filter((vehiculo) => {
+        const plate = String(vehiculo.placa || '').toLocaleLowerCase();
+        const details = `${vehiculo.marca || ''} ${vehiculo.modelo || ''}`.toLocaleLowerCase();
+        const isActive = vehiculo.activo === true || vehiculo.activo === 1 || vehiculo.activo === '1';
+
+        return (!plateSearch || plate.includes(plateSearch))
+            && (!textSearch || details.includes(textSearch))
+            && (!filters.tipo_combustible || vehiculo.tipo_combustible === filters.tipo_combustible)
+            && (!filters.activo || (filters.activo === '1' ? isActive : !isActive));
+    });
+});
+const paginatedVehiculos = computed(() => {
+    const start = (currentPage.value - 1) * perPage;
+    return filteredVehiculos.value.slice(start, start + perPage);
+});
+const pageCount = computed(() => Math.ceil(filteredVehiculos.value.length / perPage));
+const pageNumbers = computed(() => Array.from({ length: pageCount.value }, (_, index) => index + 1));
 let filterTimer;
 watch(filters, (values) => {
+    currentPage.value = 1;
     window.clearTimeout(filterTimer);
     filterTimer = window.setTimeout(() => {
         const query = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ''));
@@ -346,7 +369,7 @@ const deleteVehiculo = (vehiculo) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="vehiculo in vehiculos.data" :key="vehiculo.id" class="hover:bg-slate-50">
+                            <tr v-for="vehiculo in paginatedVehiculos" :key="vehiculo.id" class="hover:bg-slate-50">
                                 <td class="px-5 py-3">
                                     <button
                                         v-if="photoAvailable(vehiculo)"
@@ -398,7 +421,7 @@ const deleteVehiculo = (vehiculo) => {
                                     </div>
                                 </td>
                             </tr>
-                            <tr v-if="vehiculos.data.length === 0">
+                            <tr v-if="filteredVehiculos.length === 0">
                                 <td :colspan="$page.props.can_operate ? 9 : 8" class="px-5 py-10 text-center text-sm text-slate-500">
                                     No hay vehículos que coincidan con estos filtros.
                                 </td>
@@ -406,8 +429,34 @@ const deleteVehiculo = (vehiculo) => {
                         </tbody>
                     </table>
                 </div>
-                <div class="border-t border-slate-200 px-5 py-3">
-                    <Pagination :links="vehiculos.links" />
+                <div v-if="pageCount > 1" class="flex flex-wrap items-center justify-center gap-1 border-t border-slate-200 px-5 py-3" aria-label="Paginación de vehículos">
+                    <button
+                        type="button"
+                        :disabled="currentPage === 1"
+                        class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="currentPage = Math.max(1, currentPage - 1)"
+                    >
+                        Anterior
+                    </button>
+                    <button
+                        v-for="number in pageNumbers"
+                        :key="number"
+                        type="button"
+                        class="min-w-10 rounded-lg border px-3 py-2 text-sm transition"
+                        :class="currentPage === number ? 'border-[#6042A6] bg-[#6042A6] font-semibold text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'"
+                        :aria-current="currentPage === number ? 'page' : undefined"
+                        @click="currentPage = number"
+                    >
+                        {{ number }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="currentPage === pageCount"
+                        class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="currentPage = Math.min(pageCount, currentPage + 1)"
+                    >
+                        Siguiente
+                    </button>
                 </div>
             </section>
         </section>

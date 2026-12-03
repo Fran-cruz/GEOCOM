@@ -2,7 +2,6 @@
 import { useForm, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import Pagination from '@/Components/Pagination.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 
 const props = defineProps({
@@ -19,6 +18,8 @@ const filters = reactive({
     cargo: props.filtros.cargo || '',
     estado: props.filtros.estado || '',
 });
+const perPage = 10;
+const currentPage = ref(1);
 const formVisible = ref(false);
 const editingConductor = ref(null);
 let filterTimer;
@@ -34,7 +35,26 @@ const cargoOptions = computed(() => {
     return props.cargos;
 });
 
-const filteredConductores = computed(() => props.conductores.data || []);
+const filteredConductores = computed(() => {
+    const search = filters.buscar.trim().toLocaleLowerCase();
+
+    return (props.conductores.data || []).filter((conductor) => {
+        const name = conductor.usuario?.name || '';
+        const email = conductor.usuario?.email || '';
+        const phone = conductor.telefono || '';
+        const isActive = conductor.activo === true || conductor.activo === 1 || conductor.activo === '1';
+
+        return (!search || `${name} ${email} ${phone}`.toLocaleLowerCase().includes(search))
+            && (!filters.cargo || conductor.cargo === filters.cargo)
+            && (!filters.estado || (filters.estado === 'activo' ? isActive : !isActive));
+    });
+});
+const paginatedConductores = computed(() => {
+    const start = (currentPage.value - 1) * perPage;
+    return filteredConductores.value.slice(start, start + perPage);
+});
+const pageCount = computed(() => Math.ceil(filteredConductores.value.length / perPage));
+const pageNumbers = computed(() => Array.from({ length: pageCount.value }, (_, index) => index + 1));
 
 const hasFilters = computed(() => Boolean(filters.buscar || filters.cargo || filters.estado));
 
@@ -50,6 +70,7 @@ const applyFilters = () => {
 };
 
 watch(filters, () => {
+    currentPage.value = 1;
     window.clearTimeout(filterTimer);
     filterTimer = window.setTimeout(applyFilters, 250);
 });
@@ -254,7 +275,7 @@ const deleteConductor = (conductor) => {
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <h2 id="conductores-filtros-title" class="text-base font-semibold text-slate-900">Filtros</h2>
-                        <p class="text-sm text-slate-500">La búsqueda se aplica en tiempo real a los registros de esta página.</p>
+                        <p class="text-sm text-slate-500">La búsqueda se aplica en tiempo real a los registros disponibles.</p>
                     </div>
                     <button
                         type="button"
@@ -304,7 +325,7 @@ const deleteConductor = (conductor) => {
                     </div>
                 </div>
                 <p class="mt-3 text-xs text-slate-500" aria-live="polite">
-                    {{ conductores.total }} conductores coinciden con los filtros
+                    {{ filteredConductores.length }} conductores coinciden con los filtros
                 </p>
             </section>
 
@@ -322,7 +343,7 @@ const deleteConductor = (conductor) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <tr v-for="conductor in filteredConductores" :key="conductor.id" class="hover:bg-slate-50">
+                            <tr v-for="conductor in paginatedConductores" :key="conductor.id" class="hover:bg-slate-50">
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-900">{{ conductor.usuario?.name || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.usuario?.email || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.telefono || '—' }}</td>
@@ -357,8 +378,34 @@ const deleteConductor = (conductor) => {
                         </tbody>
                     </table>
                 </div>
-                <div class="border-t border-slate-200 px-5 py-3">
-                    <Pagination :links="conductores.links" />
+                <div v-if="pageCount > 1" class="flex flex-wrap items-center justify-center gap-1 border-t border-slate-200 px-5 py-3" aria-label="Paginación de conductores">
+                    <button
+                        type="button"
+                        :disabled="currentPage === 1"
+                        class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="currentPage = Math.max(1, currentPage - 1)"
+                    >
+                        Anterior
+                    </button>
+                    <button
+                        v-for="number in pageNumbers"
+                        :key="number"
+                        type="button"
+                        class="min-w-10 rounded-lg border px-3 py-2 text-sm transition"
+                        :class="currentPage === number ? 'border-[#6042A6] bg-[#6042A6] font-semibold text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'"
+                        :aria-current="currentPage === number ? 'page' : undefined"
+                        @click="currentPage = number"
+                    >
+                        {{ number }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="currentPage === pageCount"
+                        class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        @click="currentPage = Math.min(pageCount, currentPage + 1)"
+                    >
+                        Siguiente
+                    </button>
                 </div>
             </section>
         </section>

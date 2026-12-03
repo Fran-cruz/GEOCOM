@@ -83,15 +83,39 @@ const formatCurrency = (amount) => `L ${new Intl.NumberFormat('es-HN', {
     maximumFractionDigits: 2,
 }).format(Number(amount) || 0)}`;
 
+const parseOrderDate = (value) => {
+    if (!value) return null;
+    let text = String(value).trim();
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(text)) {
+        text = text.replace(' ', 'T');
+    }
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+        text += '-06:00';
+    }
+    const date = new Date(text);
+    return Number.isNaN(date.getTime()) ? null : date;
+};
 const formatDate = (value) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
+    const isDateOnly = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const date = parseOrderDate(isDateOnly ? `${value}T12:00:00-06:00` : value);
+    if (!date) return '—';
 
     return new Intl.DateTimeFormat('es-HN', {
         dateStyle: 'medium',
         timeZone: 'America/Tegucigalpa',
     }).format(date);
+};
+const estadoEfectivo = (orden) => {
+    const estado = String(orden?.estado || 'pendiente').toLocaleLowerCase();
+    const vencimiento = parseOrderDate(
+        orden?.fecha_vencimiento || orden?.expira_en || orden?.vence_asignacion || orden?.vence_apertura,
+    );
+
+    return ['pendiente', 'abierta'].includes(estado)
+        && vencimiento
+        && vencimiento.getTime() < Date.now()
+        ? 'vencida'
+        : estado;
 };
 
 const normalizedKey = (value) => String(value ?? '')
@@ -589,8 +613,8 @@ onMounted(() => {
                                 <td class="max-w-56 px-5 py-4 text-sm text-[#706A7A]">{{ ordenDestino(orden) }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-[#24212D]">{{ orden.gasolinera?.nombre || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-right text-sm font-semibold text-[#24212D]">{{ formatCurrency(montoAutorizado(orden)) }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">{{ formatDate(orden.vence_asignacion || orden.vence_apertura) }}</td>
-                                <td class="whitespace-nowrap px-5 py-4"><StatusBadge :status="orden.estado || 'pendiente'" /></td>
+                                <td class="whitespace-nowrap px-5 py-4 text-sm text-[#706A7A]">{{ formatDate(orden.fecha_vencimiento || orden.expira_en || orden.vence_asignacion || orden.vence_apertura) }}</td>
+                                <td class="whitespace-nowrap px-5 py-4"><StatusBadge :status="estadoEfectivo(orden)" /></td>
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
                                     <a
                                         :href="`/ordenes/${orden.id}`"

@@ -254,10 +254,6 @@ function submit() {
                         </button>
                     </form>
 
-                    <p class="form-footnote">
-                        ¿Necesitas ayuda para ingresar?
-                        <span>Contacta al administrador del sistema.</span>
-                    </p>
                 </div>
 
                 <footer class="form-panel__footer">
@@ -726,20 +722,6 @@ function submit() {
     width: 18px;
     height: 18px;
     animation: spin 800ms linear infinite;
-}
-
-.form-footnote {
-    margin: 28px 0 0;
-    color: var(--texto_secundario);
-    font-size: 13px;
-    line-height: 1.7;
-    text-align: center;
-}
-
-.form-footnote span {
-    display: block;
-    color: var(--marca);
-    font-weight: 600;
 }
 
 .form-panel__footer {

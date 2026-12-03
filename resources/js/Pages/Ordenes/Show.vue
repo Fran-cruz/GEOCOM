@@ -12,6 +12,7 @@ const props = defineProps({
     },
 });
 
+const ordenData = computed(() => props.orden?.data ?? props.orden?.orden ?? props.orden ?? {});
 const page = usePage();
 const imageUrl = (path) => mediaUrl(path, page.props.server_url);
 const canOperate = computed(() => Boolean(page.props.auth?.can_operate ?? page.props.can_operate));
@@ -23,15 +24,58 @@ const rehabilitationForm = useForm({
     password: '',
 });
 
+const lineasOrden = computed(() => {
+    for (const key of ['detalles', 'lineas', 'items']) {
+        if (Array.isArray(ordenData.value[key]) && ordenData.value[key].length) {
+            return ordenData.value[key];
+        }
+    }
+
+    return [];
+});
+const montoLinea = (linea) => Number(
+    linea.monto ?? linea.monto_autorizado ?? linea.monto_autorizado_total ?? 0,
+);
+const totalAutorizado = computed(() => {
+    const montoTotal = Number(ordenData.value.monto_total);
+    return montoTotal > 0
+        ? montoTotal
+        : lineasOrden.value.reduce((total, linea) => total + montoLinea(linea), 0);
+});
+const fechaComoDate = (value) => {
+    if (!value) return null;
+    let text = String(value).trim();
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(text)) {
+        text = text.replace(' ', 'T');
+    }
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+        text += '-06:00';
+    }
+    const date = new Date(text);
+    return Number.isNaN(date.getTime()) ? null : date;
+};
+const estadoEfectivo = (orden) => {
+    const estado = String(orden?.estado || 'pendiente').toLocaleLowerCase();
+    const vencimiento = fechaComoDate(
+        orden?.fecha_vencimiento || orden?.expira_en || orden?.vence_asignacion || orden?.vence_apertura,
+    );
+
+    return ['pendiente', 'abierta'].includes(estado)
+        && vencimiento
+        && vencimiento.getTime() < Date.now()
+        ? 'vencida'
+        : estado;
+};
+const estadoActual = computed(() => estadoEfectivo(ordenData.value));
+
 const formatCurrency = (amount) => `L ${new Intl.NumberFormat('es-HN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
 }).format(Number(amount) || 0)}`;
 
 const formatDateTime = (value) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
+    const date = fechaComoDate(value);
+    if (!date) return '—';
 
     return new Intl.DateTimeFormat('es-HN', {
         dateStyle: 'medium',
@@ -43,17 +87,14 @@ const formatDateTime = (value) => {
 const formatDate = (value) => {
     if (!value) return '—';
     const dateOnly = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
-    const date = new Date(dateOnly ? `${value}T12:00:00Z` : value);
-    if (Number.isNaN(date.getTime())) return '—';
+    const date = fechaComoDate(dateOnly ? `${value}T12:00:00-06:00` : value);
+    if (!date) return '—';
 
     return new Intl.DateTimeFormat('es-HN', {
         dateStyle: 'medium',
         timeZone: 'America/Tegucigalpa',
     }).format(date);
 };
-
-const totalAutorizado = (props.orden.detalles || [])
-    .reduce((total, detalle) => total + Number(detalle.monto || 0), 0);
 
 const destinoLinea = (detalle) => detalle.vehiculo?.placa
     ? `${detalle.vehiculo.placa}${detalle.vehiculo.marca ? ` · ${detalle.vehiculo.marca}` : ''}${detalle.vehiculo.modelo ? ` ${detalle.vehiculo.modelo}` : ''}`
@@ -93,7 +134,7 @@ const closeRehabilitationModal = () => {
 };
 
 const rehabilitarOrden = () => {
-    rehabilitationForm.post(`/ordenes/${props.orden.id}/rehabilitar`, {
+    rehabilitationForm.post(`/ordenes/${ordenData.value.id}/rehabilitar`, {
         preserveScroll: true,
         onSuccess: closeRehabilitationModal,
     });
@@ -136,7 +177,7 @@ const formatNumber = (value) => value == null
                     Ver historial
                 </a>
                 <button
-                    v-if="orden.estado === 'vencida' && canOperate"
+                    v-if="estadoActual === 'vencida' && canOperate"
                     type="button"
                     class="rounded-xl bg-[#6042A6] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#342052]"
                     @click="openRehabilitationModal"
@@ -150,10 +191,10 @@ const formatNumber = (value) => value == null
                     <div>
                         <div class="flex flex-wrap items-center gap-3">
                             <span class="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white/75">Orden de combustible</span>
-                            <StatusBadge :status="orden.estado || 'pendiente'" />
+                            <StatusBadge :status="estadoActual" />
                         </div>
-                        <h2 class="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">{{ orden.numero_orden || `Orden #${orden.id}` }}</h2>
-                        <p class="mt-2 text-sm text-white/70">Emitida para {{ orden.conductor?.usuario?.name || 'conductor sin asignar' }}</p>
+                        <h2 class="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">{{ ordenData.numero_orden || `Orden #${ordenData.id}` }}</h2>
+                        <p class="mt-2 text-sm text-white/70">Emitida para {{ ordenData.conductor?.usuario?.name || ordenData.conductor?.name || 'conductor sin asignar' }}</p>
                     </div>
                     <div class="lg:text-right">
                         <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-white/65">Monto total autorizado</p>
@@ -163,18 +204,18 @@ const formatNumber = (value) => value == null
                 <div class="grid gap-4 border-t border-white/15 bg-[#342052]/35 px-6 py-4 text-sm sm:grid-cols-2 sm:px-8">
                     <div>
                         <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">Fecha y hora de emisión</p>
-                        <p class="mt-1 font-medium">{{ formatDateTime(orden.fecha_asignacion || orden.created_at) }}</p>
+                        <p class="mt-1 font-medium">{{ formatDateTime(ordenData.fecha_asignacion || ordenData.fecha_emision || ordenData.created_at) }}</p>
                     </div>
                     <div>
                         <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-white/55">Fecha y hora de vencimiento</p>
-                        <p class="mt-1 font-medium">{{ formatDateTime(orden.vence_asignacion || orden.vence_apertura) }}</p>
+                        <p class="mt-1 font-medium">{{ formatDateTime(ordenData.fecha_vencimiento || ordenData.expira_en || ordenData.vence_asignacion || ordenData.vence_apertura) }}</p>
                     </div>
                 </div>
             </section>
 
-            <section v-if="orden.justificacion" class="rounded-2xl border border-amber-200 bg-[#FDF1DD] p-5 sm:p-6">
+            <section v-if="ordenData.justificacion" class="rounded-2xl border border-amber-200 bg-[#FDF1DD] p-5 sm:p-6">
                 <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-800">Justificación de tardanza</p>
-                <p class="mt-2 whitespace-pre-line text-sm leading-6 text-[#24212D]">{{ orden.justificacion }}</p>
+                <p class="mt-2 whitespace-pre-line text-sm leading-6 text-[#24212D]">{{ ordenData.justificacion }}</p>
             </section>
 
             <section class="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
@@ -186,28 +227,28 @@ const formatNumber = (value) => value == null
                     <dl class="space-y-4">
                         <div class="border-b border-[#F0EDF3] pb-3">
                             <dt class="text-[11px] font-semibold text-[#706A7A]">Conductor asignado</dt>
-                            <dd class="mt-1 text-sm font-semibold text-[#24212D]">{{ orden.conductor?.usuario?.name || 'Sin conductor asignado' }}</dd>
+                            <dd class="mt-1 text-sm font-semibold text-[#24212D]">{{ ordenData.conductor?.usuario?.name || ordenData.conductor?.name || 'Sin conductor asignado' }}</dd>
                         </div>
                         <div class="border-b border-[#F0EDF3] pb-3">
                             <dt class="text-[11px] font-semibold text-[#706A7A]">Vehículo / Planta MGP</dt>
                             <dd class="mt-1 space-y-1 text-sm font-semibold text-[#24212D]">
-                                <p v-for="(detalle, index) in orden.detalles || []" :key="`${detalle.id}-destino-${index}`">
+                                <p v-for="(detalle, index) in lineasOrden" :key="`${detalle.id || index}-destino-${index}`">
                                     {{ destinoLinea(detalle) }}
                                     <span class="font-normal text-[#706A7A]">· {{ detalle.tipo_destino === 'mgp' ? 'MGP' : 'Vehículo' }}</span>
                                 </p>
-                                <p v-if="!orden.detalles?.length">Sin destino registrado</p>
+                                <p v-if="!lineasOrden.length">Sin destino registrado</p>
                             </dd>
                         </div>
                         <div class="border-b border-[#F0EDF3] pb-3">
                             <dt class="text-[11px] font-semibold text-[#706A7A]">Gasolinera afiliada</dt>
-                            <dd class="mt-1 text-sm font-semibold text-[#24212D]">{{ orden.gasolinera?.nombre || 'Sin gasolinera' }}</dd>
-                            <p v-if="orden.gasolinera?.direccion" class="mt-1 text-xs text-[#706A7A]">{{ orden.gasolinera.direccion }}</p>
+                            <dd class="mt-1 text-sm font-semibold text-[#24212D]">{{ ordenData.gasolinera?.nombre || 'Sin gasolinera' }}</dd>
+                            <p v-if="ordenData.gasolinera?.direccion" class="mt-1 text-xs text-[#706A7A]">{{ ordenData.gasolinera.direccion }}</p>
                         </div>
                         <div>
                             <dt class="text-[11px] font-semibold text-[#706A7A]">Solicitud vinculada</dt>
-                            <dd v-if="orden.solicitud" class="mt-1 text-sm font-semibold text-[#24212D]">
-                                Solicitud #{{ orden.solicitud.id }}
-                                <span v-if="orden.solicitud.tipo_destino" class="font-normal capitalize text-[#706A7A]">· {{ orden.solicitud.tipo_destino }}</span>
+                            <dd v-if="ordenData.solicitud" class="mt-1 text-sm font-semibold text-[#24212D]">
+                                Solicitud #{{ ordenData.solicitud.id }}
+                                <span v-if="ordenData.solicitud.tipo_destino" class="font-normal capitalize text-[#706A7A]">· {{ ordenData.solicitud.tipo_destino }}</span>
                             </dd>
                             <dd v-else class="mt-1 text-sm text-[#706A7A]">No hay una solicitud vinculada.</dd>
                         </div>
@@ -219,8 +260,8 @@ const formatNumber = (value) => value == null
                         <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#6042A6]">Combustible</p>
                         <h2 class="mt-1 text-lg font-bold text-[#24212D]">Líneas autorizadas y despachadas</h2>
                     </div>
-                    <div v-if="orden.detalles?.length" class="space-y-4">
-                        <article v-for="(detalle, index) in orden.detalles" :key="detalle.id || index" class="rounded-xl border border-[#E5E0EB] bg-[#FAF9FC]/70 p-4">
+                    <div v-if="lineasOrden.length" class="space-y-4">
+                        <article v-for="(detalle, index) in lineasOrden" :key="detalle.id || index" class="rounded-xl border border-[#E5E0EB] bg-[#FAF9FC]/70 p-4">
                             <div class="flex flex-wrap items-start justify-between gap-2">
                                 <div>
                                     <p class="text-sm font-bold text-[#24212D]">{{ combustibleLabel(detalle) }}</p>
@@ -233,7 +274,7 @@ const formatNumber = (value) => value == null
                             <dl class="mt-4 grid gap-3 sm:grid-cols-2">
                                 <div class="rounded-lg bg-white p-3">
                                     <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#706A7A]">Monto autorizado</dt>
-                                    <dd class="mt-1 text-sm font-bold text-[#24212D]">{{ formatCurrency(detalle.monto) }}</dd>
+                                    <dd class="mt-1 text-sm font-bold text-[#24212D]">{{ formatCurrency(montoLinea(detalle)) }}</dd>
                                 </div>
                                 <div class="rounded-lg bg-white p-3">
                                     <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#706A7A]">Combustible</dt>
@@ -282,8 +323,8 @@ const formatNumber = (value) => value == null
                     <h2 class="mt-1 text-lg font-bold text-[#24212D]">Evidencias Fotográficas</h2>
                     <p class="mt-1 text-xs text-[#706A7A]">Fotografías de bomba, factura, tablero y tanque asociadas a cada línea.</p>
                 </div>
-                <div v-if="(orden.detalles || []).some((detalle) => detalle.evidencias?.length)" class="space-y-5">
-                    <div v-for="(detalle, index) in orden.detalles" :key="`evidencias-${detalle.id || index}`">
+                <div v-if="lineasOrden.some((detalle) => detalle.evidencias?.length)" class="space-y-5">
+                    <div v-for="(detalle, index) in lineasOrden" :key="`evidencias-${detalle.id || index}`">
                         <h3 v-if="detalle.evidencias?.length" class="mb-3 text-xs font-semibold text-[#706A7A]">
                             {{ detalle.tipo_combustible === 'diesel' ? 'Diésel' : 'Gasolina' }} · {{ destinoLinea(detalle) }}
                         </h3>
