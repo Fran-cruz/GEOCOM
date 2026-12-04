@@ -34,18 +34,25 @@ class AuthController extends Controller
             return response()->json(['mensaje' => 'Tu cuenta está desactivada o no tiene un rol asignado.'], 403);
         }
 
-        // Los tokens móviles no caducan. Se revocan únicamente al cerrar sesión
-        // (o si se eliminan manualmente desde personal_access_tokens).
-        $token = $usuario->createToken(
-            $datos['nombre_dispositivo'] ?? 'app-movil',
-            ['mobile'],
-            null
-        )->plainTextToken;
+        $token = DB::transaction(function () use ($usuario, $datos) {
+            $usuario = User::lockForUpdate()->findOrFail($usuario->id);
+
+            $token = $usuario->createToken(
+                $datos['nombre_dispositivo'] ?? 'app-movil',
+                ['mobile'],
+                now()->addMinutes(config('sanctum.expiration'))
+            );
+
+            $conservar = $usuario->tokens()->latest('id')->limit(3)->pluck('id');
+            $usuario->tokens()->whereNotIn('id', $conservar)->delete();
+
+            return $token->plainTextToken;
+        });
 
         return response()->json([
             'token'   => $token,
             'token_type' => 'Bearer',
-            'expira' => false,
+            'expira' => true,
             'usuario' => [
                 'id'     => $usuario->id,
                 'nombre' => $usuario->name,
@@ -240,6 +247,15 @@ class AuthController extends Controller
         $usuario = User::findOrFail($id);
         $usuarioActual = $request->user();
 
+        abort_if($usuario->id === $usuarioActual->id, 422, 'Usa Mi perfil para cambiar tu contraseña.');
+        $request->validate(['contrasena_admin' => 'required|string|max:128']);
+
+        if (! Hash::check($request->input('contrasena_admin'), $usuarioActual->password)) {
+            throw ValidationException::withMessages([
+                'contrasena_admin' => ['La contraseña del administrador es incorrecta.'],
+            ]);
+        }
+
         if ($usuario->roles()->where('nombre', 'admin')->exists()
             && $usuario->id !== $usuarioActual->id) {
             return response()->json([
@@ -247,14 +263,10 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $usuario->update(['password' => $datos['contrasena']]);
-
-        if ($usuario->id === $usuarioActual->id) {
-            $tokenActual = $usuarioActual->currentAccessToken();
-            $usuario->tokens()->where('id', '!=', $tokenActual->id)->delete();
-        } else {
+        DB::transaction(function () use ($usuario, $datos) {
+            $usuario->update(['password' => $datos['contrasena']]);
             $usuario->tokens()->delete();
-        }
+        });
 
         return response()->json(['mensaje' => 'Contraseña actualizada.']);
     }
