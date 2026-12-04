@@ -9,7 +9,7 @@ use App\Models\DetalleOrden;
 use App\Models\Gasolinera;
 use App\Models\Orden;
 use App\Services\ReporteExcel;
-use Illuminate\Http\Request;
+use App\Http\Requests\FiltrosReporte;
 use Illuminate\Support\Carbon;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -17,7 +17,7 @@ class ReporteController extends Controller
 {
     // Total gastado y cantidad de órdenes completadas por conductor.
     // Filtros: ?desde=&hasta=&conductor_id=&gasolinera_id=
-    public function porConductor(Request $request)
+    public function porConductor(FiltrosReporte $request)
     {
         return $this->base($request)
             ->join('conductores', 'conductores.id', '=', 'ordenes.conductor_id')
@@ -31,7 +31,7 @@ class ReporteController extends Controller
 
     // Lo mismo, agrupado por gasolinera.
     // Filtros: ?desde=&hasta=&conductor_id=&gasolinera_id=
-    public function porGasolinera(Request $request)
+    public function porGasolinera(FiltrosReporte $request)
     {
         return $this->base($request)
             ->join('gasolineras', 'gasolineras.id', '=', 'ordenes.gasolinera_id')
@@ -43,7 +43,7 @@ class ReporteController extends Controller
     }
 
     // Resumen general del periodo: indicadores, serie por mes y rankings.
-    public function resumen(Request $request)
+    public function resumen(FiltrosReporte $request)
     {
         return $this->armarResumen($request);
     }
@@ -51,15 +51,11 @@ class ReporteController extends Controller
     // Descarga el reporte en Excel. Reutiliza los mismos datos que los endpoints
     // de resumen y detalle, así el Excel siempre coincide con lo que muestra la app.
     // Filtros: ?tipo=resumen|conductor|gasolinera&id=&desde=&hasta=&conductor_id=&gasolinera_id=
-    public function exportar(Request $request, ReporteExcel $excel)
+    public function exportar(FiltrosReporte $request, ReporteExcel $excel)
     {
         $request->validate([
             'tipo' => 'required|in:resumen,conductor,gasolinera',
             'id' => 'required_if:tipo,conductor,gasolinera|nullable|integer|min:1',
-            'desde' => 'nullable|date',
-            'hasta' => 'nullable|date|after_or_equal:desde',
-            'conductor_id' => 'nullable|integer|min:1',
-            'gasolinera_id' => 'nullable|integer|min:1',
         ]);
 
         $tipo = $request->input('tipo');
@@ -89,7 +85,7 @@ class ReporteController extends Controller
     }
 
     // Reporte completo de un conductor.
-    public function detalleConductor(Request $request, $id)
+    public function detalleConductor(FiltrosReporte $request, $id)
     {
         $conductor = Conductor::with('usuario')->findOrFail($id);
         $lineas = $this->lineas($request, conductorId: (int) $conductor->id);
@@ -118,7 +114,7 @@ class ReporteController extends Controller
     }
 
     // Reporte completo de una gasolinera.
-    public function detalleGasolinera(Request $request, $id)
+    public function detalleGasolinera(FiltrosReporte $request, $id)
     {
         $gasolinera = Gasolinera::findOrFail($id);
         $lineas = $this->lineas($request, gasolineraId: (int) $gasolinera->id);
@@ -146,7 +142,7 @@ class ReporteController extends Controller
     }
 
     // Datos del resumen general. Con $conOrdenes agrega una fila por línea (para el Excel).
-    private function armarResumen(Request $request, bool $conOrdenes = false): array
+    private function armarResumen(FiltrosReporte $request, bool $conOrdenes = false): array
     {
         $lineas = $this->lineas($request);
 
@@ -175,7 +171,7 @@ class ReporteController extends Controller
 
     // Consultas agrupadas de los endpoints existentes.
     // Solo incluye órdenes completadas, usando la fecha de cierre.
-    private function base(Request $request)
+    private function base(FiltrosReporte $request)
     {
         return DetalleOrden::query()
             ->join('ordenes', 'ordenes.id', '=', 'detalle_ordenes.orden_id')
@@ -188,7 +184,7 @@ class ReporteController extends Controller
 
     // Obtiene líneas y relaciones. Los filtros del detalle siempre respetan
     // el ID de la entidad consultada; en resumen usa los filtros opcionales.
-    private function lineas(Request $request, ?int $conductorId = null, ?int $gasolineraId = null)
+    private function lineas(FiltrosReporte $request, ?int $conductorId = null, ?int $gasolineraId = null)
     {
         $conductorId = $conductorId ?? ($request->filled('conductor_id') ? (int) $request->input('conductor_id') : null);
         $gasolineraId = $gasolineraId ?? ($request->filled('gasolinera_id') ? (int) $request->input('gasolinera_id') : null);
@@ -205,7 +201,7 @@ class ReporteController extends Controller
     }
 
     // Órdenes vencidas del periodo; se usa fecha de asignación.
-    private function contarVencidas(Request $request, ?int $conductorId = null, ?int $gasolineraId = null): int
+    private function contarVencidas(FiltrosReporte $request, ?int $conductorId = null, ?int $gasolineraId = null): int
     {
         $conductorId = $conductorId ?? ($request->filled('conductor_id') ? (int) $request->input('conductor_id') : null);
         $gasolineraId = $gasolineraId ?? ($request->filled('gasolinera_id') ? (int) $request->input('gasolinera_id') : null);

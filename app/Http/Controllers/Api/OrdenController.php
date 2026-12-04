@@ -17,19 +17,34 @@ class OrdenController extends Controller
     // Consulta con filtros (estado, conductor, gasolinera, fechas)
     public function index(Request $request)
     {
+        $filtros = $request->validate([
+            'estado' => ['nullable', 'string', function ($atributo, $valor, $fallar) {
+                $estados = array_map('trim', explode(',', $valor));
+                $validos = ['pendiente', 'abierta', 'abierta_tarde', 'completada', 'completada_tarde', 'vencida'];
+
+                if (array_diff($estados, $validos)) {
+                    $fallar('El filtro contiene un estado de orden inválido.');
+                }
+            }],
+            'conductor_id' => 'nullable|integer|min:1',
+            'gasolinera_id' => 'nullable|integer|min:1',
+            'desde' => 'nullable|date_format:Y-m-d',
+            'hasta' => ['nullable', 'date_format:Y-m-d', ...($request->filled('desde') ? ['after_or_equal:desde'] : [])],
+        ]);
+
         Orden::marcarVencidas(); // respaldo: actualiza vencimientos antes de listar
 
         // when() aplica cada filtro solo si viene en la petición
         $consulta = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])
-            ->when($request->estado, function ($q, $v) {
+            ->when($filtros['estado'] ?? null, function ($q, $v) {
                 $estados = array_filter(array_map('trim', explode(',', $v)));
 
                 return $q->whereIn('estado', $estados);
             })
-            ->when($request->conductor_id,  fn ($q, $v) => $q->where('conductor_id', $v))
-            ->when($request->gasolinera_id, fn ($q, $v) => $q->where('gasolinera_id', $v))
-            ->when($request->desde,         fn ($q, $v) => $q->where('fecha_asignacion', '>=', FechaHonduras::inicioUtc($v)))
-            ->when($request->hasta,         fn ($q, $v) => $q->where('fecha_asignacion', '<', FechaHonduras::siguienteDiaUtc($v)))
+            ->when($filtros['conductor_id'] ?? null,  fn ($q, $v) => $q->where('conductor_id', $v))
+            ->when($filtros['gasolinera_id'] ?? null, fn ($q, $v) => $q->where('gasolinera_id', $v))
+            ->when($filtros['desde'] ?? null,         fn ($q, $v) => $q->where('fecha_asignacion', '>=', FechaHonduras::inicioUtc($v)))
+            ->when($filtros['hasta'] ?? null,         fn ($q, $v) => $q->where('fecha_asignacion', '<', FechaHonduras::siguienteDiaUtc($v)))
             ->latest('fecha_asignacion');
 
         // El conductor solo ve las suyas, sin vencidas, y las pendientes en versión reducida
