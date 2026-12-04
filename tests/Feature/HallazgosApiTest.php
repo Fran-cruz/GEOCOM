@@ -63,6 +63,19 @@ class HallazgosApiTest extends TestCase
         $this->assertSame(3, $usuario->tokens()->count());
     }
 
+    public function test_verificacion_de_contrasena_tiene_limite_por_usuario(): void
+    {
+        $usuario = $this->usuario('admin');
+        $this->token($usuario->createToken('primer dispositivo')->plainTextToken);
+        for ($i = 0; $i < 6; $i++) {
+            $this->postJson('/api/verificar-contrasena', ['contrasena' => self::CLAVE])->assertOk();
+        }
+
+        $this->token($usuario->createToken('segundo dispositivo')->plainTextToken);
+        $this->postJson('/api/verificar-contrasena', ['contrasena' => self::CLAVE])
+            ->assertStatus(429)->assertHeader('Retry-After');
+    }
+
     public function test_tokens_antiguos_y_reinicio_de_contrasena(): void
     {
         $admin = $this->usuario('admin');
@@ -144,6 +157,11 @@ class HallazgosApiTest extends TestCase
                 'tipo' => $tipo, 'justificacion' => $texto, 'foto' => UploadedFile::fake()->image('foto.jpg'),
             ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('justificacion', 'Primera justificación');
         }
+
+        $this->post("/api/detalle-ordenes/{$detalle->id}/evidencia", [
+            'tipo' => 'bomba', 'foto' => UploadedFile::fake()->image('repetida.jpg'),
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->assertSame(2, $detalle->evidencias()->count());
 
         $orden->update(['estado' => 'completada_tarde', 'fecha_completada' => '2026-12-01 02:00:00']);
         $this->token($admin->createToken('reportes')->plainTextToken);
