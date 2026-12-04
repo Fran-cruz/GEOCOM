@@ -27,14 +27,15 @@ class OrdenWebController extends Controller
             'desde' => ['nullable', 'date'],
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ]);
-        $orders = GeocomApiData::list($api->get('/ordenes', ['per_page' => 250])->json());
+        $orders = GeocomApiData::allRecords($api, '/ordenes', ['per_page' => 100]);
         $orders = array_values(array_filter(array_map(function ($order) {
-            $expiry = $order['fecha_vencimiento'] ?? null;
-            if (! $expiry) {
-                $expiry = $order['vence_asignacion'] ?? null;
-            }
+            $state = Str::lower((string) ($order['estado'] ?? ''));
+            $expiry = $order['fecha_vencimiento'] ?? $order['expira_en'] ?? null;
+            $expiry ??= $state === 'abierta'
+                ? ($order['vence_apertura'] ?? null)
+                : ($order['vence_asignacion'] ?? null);
 
-            if (in_array(Str::lower((string) ($order['estado'] ?? '')), ['pendiente', 'abierta'], true)
+            if (in_array($state, ['pendiente', 'abierta'], true)
                 && $expiry
                 && Carbon::parse($expiry)->isPast()) {
                 $order['estado'] = 'vencida';
@@ -73,10 +74,7 @@ class OrdenWebController extends Controller
                 }
             }
 
-            $date = $order['fecha_emision'] ?? null;
-            if (! $date) {
-                $date = $order['created_at'] ?? null;
-            }
+            $date = $order['fecha_asignacion'] ?? $order['fecha_emision'] ?? $order['created_at'] ?? null;
             if ($from !== null && (! $date || Carbon::parse($date)->toDateString() < $from)) {
                 return false;
             }
@@ -89,22 +87,36 @@ class OrdenWebController extends Controller
                 if (! is_array($details) || $details === []) {
                     $details = $order['lineas'] ?? [];
                 }
+                $solicitudId = $order['solicitud_id'] ?? $order['solicitud']['id'] ?? null;
                 $values = [
                     $order['codigo_orden'] ?? null,
                     $order['numero_orden'] ?? null,
                     '#'.($order['id'] ?? ''),
-                    (string) ($order['solicitud_id'] ?? $order['solicitud']['id'] ?? ''),
+                    $solicitudId,
+                    $solicitudId === null ? null : "Solicitud #{$solicitudId}",
+                    $order['solicitud']['codigo'] ?? null,
                     $order['conductor']['usuario']['name'] ?? null,
+                    $order['conductor']['usuario']['email'] ?? null,
                     $order['conductor']['name'] ?? null,
                     $order['conductor']['nombre'] ?? null,
                     $order['gasolinera']['nombre'] ?? null,
                 ];
                 foreach (is_array($details) ? $details : [] as $detail) {
                     $values[] = $detail['vehiculo']['placa'] ?? null;
+                    $values[] = $detail['vehiculo']['marca'] ?? null;
+                    $values[] = $detail['vehiculo']['modelo'] ?? null;
+                    $values[] = $detail['descripcion_mgp'] ?? null;
                 }
 
                 $haystack = GeocomApiData::normalizeSearch(implode(' ', array_filter($values, 'is_scalar')));
-                if (! str_contains($haystack, GeocomApiData::normalizeSearch($filters['buscar']))) {
+                $needle = GeocomApiData::normalizeSearch($filters['buscar']);
+                $wordHaystack = trim(preg_replace('/[^a-z0-9]+/', ' ', $haystack) ?? '');
+                $wordNeedle = trim(preg_replace('/[^a-z0-9]+/', ' ', $needle) ?? '');
+                $compactHaystack = preg_replace('/[^a-z0-9]+/', '', $haystack) ?? '';
+                $compactNeedle = preg_replace('/[^a-z0-9]+/', '', $needle) ?? '';
+
+                if (! str_contains($wordHaystack, $wordNeedle)
+                    && ! str_contains($compactHaystack, $compactNeedle)) {
                     return false;
                 }
             }

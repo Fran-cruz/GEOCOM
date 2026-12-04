@@ -111,9 +111,9 @@ const formatDate = (value) => {
 };
 const estadoEfectivo = (orden) => {
     const estado = String(orden?.estado || 'pendiente').toLocaleLowerCase();
-    const vencimiento = parseOrderDate(
-        orden?.fecha_vencimiento || orden?.expira_en || orden?.vence_asignacion || orden?.vence_apertura,
-    );
+    const expiry = orden?.fecha_vencimiento || orden?.expira_en
+        || (estado === 'abierta' ? orden?.vence_apertura : orden?.vence_asignacion);
+    const vencimiento = parseOrderDate(expiry);
 
     return ['pendiente', 'abierta'].includes(estado)
         && vencimiento

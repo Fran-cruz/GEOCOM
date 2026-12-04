@@ -323,32 +323,52 @@ class WebOperacionesTest extends TestCase
                 return null;
             }
 
-            $orders = array_map(fn ($id) => [
+            $matchingOrders = array_map(fn ($id) => [
                 'id' => $id,
                 'numero_orden' => "ORD-ARBOL-{$id}",
                 'estado' => 'pendiente',
                 'fecha_vencimiento' => now()->subDay()->toDateTimeString(),
-                'fecha_emision' => now()->toDateString(),
+                'fecha_asignacion' => now()->toDateTimeString(),
+                'fecha_emision' => now()->subDays(30)->toDateString(),
                 'conductor_id' => 6,
+                'solicitud_id' => 76,
                 'conductor' => ['id' => 6, 'usuario' => ['name' => 'José Cruz']],
                 'gasolinera_id' => 4,
                 'gasolinera' => ['id' => 4, 'nombre' => 'Estación Norte'],
                 'detalles' => [[
                     'vehiculo_id' => 9,
-                    'vehiculo' => ['id' => 9, 'placa' => 'ABC-123'],
+                    'vehiculo' => ['id' => 9, 'placa' => 'ABC-123', 'marca' => 'Toyota', 'modelo' => 'Corolla'],
                 ]],
             ], range(101, 112));
 
-            $orders[] = [
+            $matchingOrders[] = [
                 'id' => 200,
                 'estado' => 'abierta',
+                'fecha_asignacion' => now()->toDateTimeString(),
+                'vence_asignacion' => now()->subDay()->toDateTimeString(),
+                'vence_apertura' => now()->addDay()->toDateTimeString(),
                 'fecha_emision' => now()->toDateString(),
                 'conductor_id' => 6,
                 'gasolinera_id' => 4,
-                'detalles' => [['vehiculo_id' => 10]],
+                'detalles' => [['vehiculo_id' => 9]],
             ];
 
-            return Http::response(['data' => $orders]);
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $currentPage = (int) ($query['page'] ?? 1);
+            $firstPageOrders = array_map(fn ($id) => [
+                'id' => $id,
+                'estado' => 'completada',
+                'fecha_asignacion' => now()->toDateTimeString(),
+            ], range(1, 100));
+            $data = $currentPage === 2 ? $matchingOrders : $firstPageOrders;
+
+            return Http::response([
+                'data' => $data,
+                'current_page' => $currentPage,
+                'last_page' => 2,
+                'per_page' => 100,
+                'total' => 113,
+            ]);
         });
         $this->signInToPortal();
 
@@ -373,9 +393,54 @@ class WebOperacionesTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes')
-                && (string) ($query['per_page'] ?? '') === '250'
+                && (string) ($query['per_page'] ?? '') === '100'
                 && ! isset($query['estado'], $query['conductor_id'], $query['gasolinera_id'], $query['vehiculo_id'], $query['buscar']);
         });
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes')
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '2';
+        });
+
+        $this->get('/ordenes?estado=abierta&conductor_id=6&gasolinera_id=4&vehiculo_id=9')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenes.total', 1)
+                ->where('ordenes.data.0.id', 200)
+                ->where('ordenes.data.0.estado', 'abierta'));
+
+        $this->get('/ordenes?buscar=corolla')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenes.total', 12)
+                ->where('ordenes.data.0.id', 101));
+
+        $this->get('/ordenes?buscar='.rawurlencode('Solicitud 76'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenes.total', 12)
+                ->where('ordenes.data.0.id', 101));
+
+        $this->get('/ordenes?buscar=abc123')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenes.total', 12)
+                ->where('ordenes.data.0.id', 101));
+
+        $this->get('/ordenes?buscar=estacion+norte')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenes.total', 12)
+                ->where('ordenes.data.0.id', 101));
+
+        $this->get('/ordenes?buscar=ORDARBOL101')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenes.total', 1)
+                ->where('ordenes.data.0.id', 101));
     }
 
     public function test_request_history_filters_case_and_accents_and_paginates_in_memory(): void

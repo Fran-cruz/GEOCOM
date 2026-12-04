@@ -56,10 +56,11 @@ const cities = [
 const latestPrices = computed(() => props.precios_vigentes
     .filter((price) => price.vigente_desde === props.ultima_vigencia));
 
-watch(filters, (value) => {
+const applyFilters = (field, value) => {
+    if (field) filters[field] = value;
     currentPage.value = 1;
     const cleanedParams = Object.fromEntries(
-        Object.entries(value).filter(([, item]) => String(item || '').trim() !== ''),
+        Object.entries(filters).filter(([, item]) => String(item || '').trim() !== ''),
     );
     cleanedParams.page = 1;
     router.get(route('web.combustibles.index'), cleanedParams, {
@@ -67,7 +68,12 @@ watch(filters, (value) => {
         preserveScroll: true,
         replace: true,
     });
-});
+};
+const clearFilters = () => {
+    filters.ciudad = '';
+    filters.combustible = '';
+    applyFilters();
+};
 watch(() => props.filtros, (value) => {
     filters.ciudad = value.ciudad || '';
     filters.combustible = value.combustible || '';
@@ -174,19 +180,19 @@ const submitCorrection = () => {
                         <h2 class="text-base font-bold text-slate-900">Historial de tarifas</h2>
                         <p class="mt-1 text-xs text-slate-500">Filtra por ciudad o tipo de combustible.</p>
                     </div>
-                    <button type="button" class="rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] hover:bg-[#EEE7FA]" @click="filters.ciudad = ''; filters.combustible = ''">
+                    <button type="button" class="rounded-lg px-3 py-2 text-xs font-semibold text-[#6042A6] hover:bg-[#EEE7FA]" @click="clearFilters">
                         Limpiar filtros
                     </button>
                 </div>
                 <div class="mt-4 grid gap-3 sm:grid-cols-2">
                     <label class="text-xs font-semibold text-slate-600">Ciudad
-                        <select v-model="filters.ciudad" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-[#6042A6]">
+                        <select v-model="filters.ciudad" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-[#6042A6]" @change="applyFilters('ciudad', $event.target.value)">
                             <option value="">Todas las ciudades</option>
                             <option v-for="city in cities" :key="city.value" :value="city.value">{{ city.label }}</option>
                         </select>
                     </label>
                     <label class="text-xs font-semibold text-slate-600">Combustible
-                        <select v-model="filters.combustible" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-[#6042A6]">
+                        <select v-model="filters.combustible" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-[#6042A6]" @change="applyFilters('combustible', $event.target.value)">
                             <option value="">Todos los combustibles</option>
                             <option v-for="fuel in fuelTypes" :key="fuel.value" :value="fuel.value">{{ fuel.label }}</option>
                         </select>

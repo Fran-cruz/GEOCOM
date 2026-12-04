@@ -164,22 +164,14 @@ const submitForm = () => {
     });
 };
 
-const deleteVehiculo = (vehiculo) => {
-    if (window.confirm(`¿Deseas desactivar el vehículo ${vehiculo.placa}?`)) {
-        router.delete(`/vehiculos/${vehiculo.id}`, {
-            preserveScroll: true,
-            preserveState: true,
-        });
-    }
-};
 const isRecordActive = (vehiculo) => vehiculo.activo === true || vehiculo.activo === 1 || vehiculo.activo === '1';
 const toggleVehiculoStatus = (vehiculo) => {
-    if (isRecordActive(vehiculo)) {
-        deleteVehiculo(vehiculo);
+    const shouldActivate = !isRecordActive(vehiculo);
+    if (!shouldActivate && !window.confirm(`¿Deseas desactivar el vehículo ${vehiculo.placa}?`)) {
         return;
     }
 
-    router.put(`/vehiculos/${vehiculo.id}`, { activo: true }, {
+    router.put(`/vehiculos/${vehiculo.id}`, { activo: shouldActivate }, {
         preserveScroll: true,
         preserveState: true,
     });
