@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Support\ReglasEntrada;
+use App\Support\CorreoUsuario;
 use App\Models\{Conductor, Rol, User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -22,9 +23,11 @@ class ConductorController extends Controller
     // si algo falla, no queda nada a medias
     public function store(Request $request)
     {
+        CorreoUsuario::normalizar($request);
+
         $datos = $request->validate([
             'nombre'     => ['required', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
-            'correo'     => 'required|email|max:254|unique:users,email',
+            'correo'     => ['bail', 'required', 'email', 'max:254', CorreoUsuario::unico()],
             'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'telefono'   => ['required', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
             'cargo'      => 'required|in:tecnico,tecnico_jefe_cuadrilla',
@@ -58,12 +61,14 @@ class ConductorController extends Controller
     // Actualiza datos del usuario (nombre, correo) y de la ficha (teléfono, cargo, activo)
     public function update(Request $request, string $id)
     {
+        CorreoUsuario::normalizar($request);
+
         $conductor = Conductor::findOrFail($id);
 
         $datos = $request->validate([
             'nombre'   => ['sometimes', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
             // ignore(): permite conservar su propio correo sin error de "ya existe"
-            'correo'   => ['sometimes', 'email', 'max:254', Rule::unique('users', 'email')->ignore($conductor->usuario_id)],
+            'correo'   => ['bail', 'sometimes', 'email', 'max:254', CorreoUsuario::unico($conductor->usuario_id)],
             'telefono' => ['sometimes', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
             'cargo'    => ['sometimes', Rule::in(['tecnico', 'tecnico_jefe_cuadrilla', $conductor->cargo])],
             'activo'   => 'sometimes|boolean',

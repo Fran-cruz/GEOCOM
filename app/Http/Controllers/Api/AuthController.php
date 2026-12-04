@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Support\ReglasEntrada;
+use App\Support\CorreoUsuario;
 use App\Models\{Rol, User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -16,6 +16,8 @@ class AuthController extends Controller
     // Login: devuelve el token de Sanctum que la app Kotlin enviará en cada petición
     public function login(Request $request)
     {
+        CorreoUsuario::normalizar($request);
+
         $datos = $request->validate([
             'correo'             => 'required|email|max:254',
             'contrasena'         => 'required|string|max:128',
@@ -23,6 +25,10 @@ class AuthController extends Controller
         ]);
 
         $usuario = User::where('email', $datos['correo'])->first();
+        if (! $usuario) {
+            $coincidencias = User::whereRaw('LOWER(email) = ?', [$datos['correo']])->limit(2)->get();
+            $usuario = $coincidencias->count() === 1 ? $coincidencias->first() : null;
+        }
 
         // Mismo mensaje para correo o contraseña mal, para no revelar qué falló
         if (! $usuario || ! Hash::check($datos['contrasena'], $usuario->password)) {
@@ -112,11 +118,13 @@ class AuthController extends Controller
 
     public function actualizarPerfil(Request $request)
     {
+        CorreoUsuario::normalizar($request);
+
         $usuario = $request->user();
 
         $datos = $request->validate([
             'nombre'            => ['sometimes', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
-            'correo'            => ['sometimes', 'email', 'max:254', Rule::unique('users', 'email')->ignore($usuario->id)],
+            'correo'            => ['bail', 'sometimes', 'email', 'max:254', CorreoUsuario::unico($usuario->id)],
             'telefono'          => ['sometimes', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
             'contrasena_actual' => 'sometimes|nullable|string|max:128',
         ]);
@@ -184,9 +192,11 @@ class AuthController extends Controller
     // Crea un usuario administrador o de contabilidad.
     public function crearUsuario(Request $request)
     {
+        CorreoUsuario::normalizar($request);
+
         $datos = $request->validate([
             'nombre'     => ['required', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
-            'correo'     => 'required|email|max:254|unique:users,email',
+            'correo'     => ['bail', 'required', 'email', 'max:254', CorreoUsuario::unico()],
             'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'rol'        => 'required|in:admin,contabilidad',
         ]);
