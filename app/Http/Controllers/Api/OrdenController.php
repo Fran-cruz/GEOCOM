@@ -299,7 +299,7 @@ class OrdenController extends Controller
         $datos = $request->validate([
             'foto' => 'required|image|mimes:jpg,jpeg,png|max:5120', // máx. 5 MB
             'tipo' => 'required|in:' . implode(',', Evidencia::TIPOS), // bomba|tablero|tanque|factura
-            'justificacion' => 'nullable|string|max:500',
+            'justificacion' => 'nullable|string|min:5|max:500',
         ]);
 
         $conductor = $request->user()->conductor ?? abort(403);
@@ -318,7 +318,7 @@ class OrdenController extends Controller
                     abort(422, 'La justificación es obligatoria para una orden abierta tarde.');
                 }
 
-                if (! empty($datos['justificacion'])) {
+                if ($orden->estado === 'abierta_tarde' && $orden->justificacion === null) {
                     $orden->update(['justificacion' => $datos['justificacion']]);
                 }
 
