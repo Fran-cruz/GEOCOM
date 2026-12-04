@@ -5,10 +5,10 @@ namespace App\Providers;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -49,5 +49,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('contabilidad', fn (User $usuario) => $usuario->tieneRol('contabilidad'));
         // 'consulta' = solo lectura: admin o contabilidad
         Gate::define('consulta',     fn (User $usuario) => $usuario->tieneRol('admin') || $usuario->tieneRol('contabilidad'));
+
+        // Escaneo de QR: 10 intentos por minuto por usuario
+        RateLimiter::for('escaneo-qr', fn (Request $request) => Limit::perMinute(10)
+            ->by('escaneo-qr:' . $request->user()?->id)
+            ->response(fn () => response()->json([
+                'mensaje' => 'Demasiados intentos de escaneo. Espera un minuto e intenta de nuevo.',
+            ], 429)));
     }
 }

@@ -32,7 +32,7 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
     Route::middleware('can:conductor')->group(function () {
         Route::post('solicitudes', [SolicitudController::class, 'store']);
         Route::put('solicitudes/{id}', [SolicitudController::class, 'update']);
-        Route::post('ordenes/escanear', [OrdenController::class, 'escanear']);
+        Route::post('ordenes/escanear', [OrdenController::class, 'escanear'])->middleware('throttle:escaneo-qr');
         Route::post('ordenes/{id}/abrir', [OrdenController::class, 'abrir']);
         Route::post('detalle-ordenes/{id}/evidencia', [OrdenController::class, 'subirEvidencia']);
     });

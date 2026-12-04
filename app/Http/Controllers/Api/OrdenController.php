@@ -9,11 +9,16 @@ use App\Models\Vehiculo;
 use App\Notifications\{OrdenAsignada, OrdenCompletada};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use App\Support\EstimadorCombustible;
 
 class OrdenController extends Controller
 {
+    // Códigos QR incorrectos seguidos antes de bloquear el escaneo, y duración del bloqueo
+    private const MAX_FALLOS_QR = 5;
+    private const BLOQUEO_QR_SEGUNDOS = 900;
+
     // Consulta con filtros (estado, conductor, gasolinera, fechas)
     public function index(Request $request)
     {
@@ -246,8 +251,19 @@ class OrdenController extends Controller
     // El conductor escanea el QR de la gasolinera: la orden pasa de pendiente a abierta
     public function escanear(Request $request)
     {
-        $request->validate(['codigo_qr' => 'required|string']);
+        $request->validate(['codigo_qr' => 'required|string|max:100']);
         $conductor = $request->user()->conductor ?? abort(403);
+
+        // Tras varios códigos incorrectos seguidos se bloquea el escaneo un rato,
+        // para que no se puedan probar códigos uno tras otro.
+        $claveFallos = 'qr-fallos:' . $request->user()->id;
+        if (RateLimiter::tooManyAttempts($claveFallos, self::MAX_FALLOS_QR)) {
+            $minutos = (int) ceil(RateLimiter::availableIn($claveFallos) / 60);
+
+            return response()->json([
+                'mensaje' => "Demasiados códigos incorrectos. Intenta de nuevo en {$minutos} minuto(s).",
+            ], 429);
+        }
 
         Orden::marcarVencidas(); // una orden pendiente ya vencida no debe poder abrirse
 
@@ -262,8 +278,12 @@ class OrdenController extends Controller
             : null;
 
         if (! $orden) { // mismo mensaje en todos los casos, sin exponer datos
+            RateLimiter::hit($claveFallos, self::BLOQUEO_QR_SEGUNDOS);
+
             return response()->json(['mensaje' => 'No tienes una orden pendiente para esta gasolinera.'], 404);
         }
+
+        RateLimiter::clear($claveFallos);
 
         // Desde el escaneo tiene 15 minutos para subir las evidencias
         return $this->iniciarApertura($orden);
@@ -304,11 +324,11 @@ class OrdenController extends Controller
 
         abort_unless($actualizada, 422, 'La orden no está pendiente o ya venció.');
 
-        return $orden->fresh([
+        return $this->presentarParaConductor($orden->fresh([
             'detalles.vehiculo',
             'gasolinera',
             'detalles.evidencias',
-        ]);
+        ]));
     }
 
     // Sube una de las 4 evidencias de una línea. Al completar todas las líneas, la orden se cierra.
@@ -400,10 +420,11 @@ class OrdenController extends Controller
             $orden->avisar(new OrdenCompletada($orden));
         }
 
-        return $orden;
+        return $this->presentarParaConductor($orden);
     }
 
-    // Antes del escaneo la orden está oculta: el conductor no ve montos ni líneas
+    // Antes del escaneo la orden está oculta: el conductor no ve montos ni líneas.
+    // Después tampoco ve el código QR de la gasolinera (solo admin y contabilidad).
     private function presentarParaConductor(Orden $orden)
     {
         if ($orden->estado === 'pendiente') {
@@ -416,6 +437,8 @@ class OrdenController extends Controller
                 'vence_asignacion' => $orden->vence_asignacion,
             ];
         }
+
+        $orden->gasolinera?->makeHidden('codigo_qr');
 
         return $orden;
     }
