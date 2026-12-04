@@ -22,7 +22,8 @@ class SolicitudController extends Controller
         return $consulta->paginate(15);
     }
 
-    // El conductor crea una solicitud de combustible
+    // El conductor crea una solicitud de combustible.
+    // No marca si es foránea: lo indica en la descripción y lo decide el admin al aprobar.
     public function store(Request $request)
     {
         $conductor = $request->user()->conductor;
@@ -34,7 +35,6 @@ class SolicitudController extends Controller
             'vehiculo_id'           => 'required_if:tipo_destino,vehiculo,ambos|nullable|exists:vehiculos,id',
             'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|min:3|max:150',
             'descripcion_actividad' => 'required|string|min:5|max:1000',
-            'es_foranea'            => 'sometimes|boolean',
         ], ReglasEntrada::MENSAJES);
 
         $solicitud = Solicitud::create($datos + ['conductor_id' => $conductor->id]);
@@ -57,7 +57,6 @@ class SolicitudController extends Controller
             'vehiculo_id'           => 'required_if:tipo_destino,vehiculo,ambos|nullable|exists:vehiculos,id',
             'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|min:3|max:150',
             'descripcion_actividad' => 'required|string|min:5|max:1000',
-            'es_foranea'            => 'sometimes|boolean',
         ], ReglasEntrada::MENSAJES);
 
         return DB::transaction(function () use ($solicitud, $datos) {
@@ -73,7 +72,6 @@ class SolicitudController extends Controller
                     ? ($datos['descripcion_mgp'] ?? null)
                     : null,
                 'descripcion_actividad' => $datos['descripcion_actividad'],
-                'es_foranea'            => $datos['es_foranea'] ?? $actual->es_foranea,
             ]);
 
             return response()->json($actual->fresh('vehiculo'));

@@ -68,6 +68,9 @@ class OrdenController extends Controller
         $datos = $request->validate([
             'solicitud_id'               => 'required|exists:solicitudes,id',
             'gasolinera_id'              => 'nullable|exists:gasolineras,id',
+            // Lo decide el admin al aprobar (el conductor lo pide en la descripción).
+            // Si no se envía, se conserva lo que ya tenga la solicitud.
+            'es_foranea'                 => 'sometimes|boolean',
             'horas_vigencia'             => 'required|integer|between:1,3',
             'detalles'                   => 'required|array|min:1|max:2', // máx. una línea de vehículo y una de MGP
             'detalles.*.tipo_destino'    => 'required|in:vehiculo,mgp',
@@ -95,16 +98,19 @@ class OrdenController extends Controller
                 : null;
             abort_if(in_array('vehiculo', $esperados, true) && ! $vehiculoSolicitado, 422, 'El vehículo solicitado no está activo.');
 
+            // Si el admin no la envía, se conserva lo que ya tenga la solicitud
+            $esForanea = (bool) ($datos['es_foranea'] ?? $solicitud->es_foranea);
+
             $ahora = now();
 
-            $gasolinera = $solicitud->es_foranea
+            $gasolinera = $esForanea
                 ? Gasolinera::where('es_foranea', true)->where('activo', true)->first()
                 : Gasolinera::where('activo', true)->find($datos['gasolinera_id'] ?? null);
 
             abort_unless(
                 $gasolinera,
                 422,
-                $solicitud->es_foranea
+                $esForanea
                     ? 'La gasolinera Foránea no está configurada.'
                     : 'La gasolinera no está disponible.'
             );
@@ -151,7 +157,8 @@ class OrdenController extends Controller
                 ])));
             }
 
-            $solicitud->update(['estado' => 'aprobada']);
+            // Se guarda la decisión del admin: sinQr() de la orden depende de este valor
+            $solicitud->update(['estado' => 'aprobada', 'es_foranea' => $esForanea]);
 
             return $orden;
         });
