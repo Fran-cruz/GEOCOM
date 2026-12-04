@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\FechaHonduras;
 use Illuminate\Support\Carbon;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -195,7 +196,7 @@ class ReporteExcel
             1,
             ['Fecha completada', 'Orden', 'Estado', 'Conductor', 'Gasolinera', 'Vehículo / planta generadora', 'Combustible', 'Galones estimados', 'Monto (L)'],
             array_map(fn ($o) => [
-                Carbon::parse($o['fecha_completada']),
+                Carbon::parse($o['fecha_completada'])->timezone(FechaHonduras::ZONA),
                 $o['numero_orden'],
                 self::ESTADOS[$o['estado']] ?? $o['estado'],
                 $o['conductor'],
