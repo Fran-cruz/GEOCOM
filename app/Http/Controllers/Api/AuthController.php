@@ -24,14 +24,16 @@ class AuthController extends Controller
             'nombre_dispositivo' => 'nullable|string|max:100', // para identificar el token
         ]);
 
-        $usuario = User::where('email', $datos['correo'])->first();
-        if (! $usuario) {
-            $coincidencias = User::whereRaw('LOWER(email) = ?', [$datos['correo']])->limit(2)->get();
-            $usuario = $coincidencias->count() === 1 ? $coincidencias->first() : null;
-        }
+        $coincidencias = User::whereRaw('LOWER(email) = ?', [$datos['correo']])->limit(2)->get();
+        $usuario = $coincidencias->count() === 1
+            ? $coincidencias->first()
+            : $coincidencias->firstWhere('email', $datos['correo']);
 
-        // Mismo mensaje para correo o contraseña mal, para no revelar qué falló
-        if (! $usuario || ! Hash::check($datos['contrasena'], $usuario->password)) {
+        // Hash ficticio de bcrypt con el coste de producción predeterminado.
+        $hash = $usuario?->password ?? '$2y$12$HGCC2eLMVFnYbNlN3Mhzj.PJ6SKV1aMz28kvLDVZhBxDh7vs5arAS';
+        $contrasenaValida = Hash::check($datos['contrasena'], $hash);
+
+        if (! $usuario || ! $contrasenaValida) {
             return response()->json(['mensaje' => 'Correo o contraseña incorrectos.'], 401);
         }
 
