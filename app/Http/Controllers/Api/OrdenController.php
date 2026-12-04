@@ -53,11 +53,11 @@ class OrdenController extends Controller
             'detalles.*.monto'           => 'required|numeric|min:0.01|max:99999999.99',
         ]);
 
-        $solicitud = Solicitud::findOrFail($datos['solicitud_id']);
-        abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
-
         // Transacción: orden + líneas + cambio de estado de la solicitud, o nada
-        $orden = DB::transaction(function () use ($datos, $solicitud, $request) {
+        $orden = DB::transaction(function () use ($datos, $request) {
+            $solicitud = Solicitud::lockForUpdate()->findOrFail($datos['solicitud_id']);
+            abort_unless($solicitud->estado === 'pendiente', 422, 'La solicitud ya fue procesada.');
+
             $esperados = $solicitud->tipo_destino === 'ambos'
                 ? ['mgp', 'vehiculo']
                 : [$solicitud->tipo_destino];
@@ -305,60 +305,74 @@ class OrdenController extends Controller
         $detalle = DetalleOrden::findOrFail($id);
 
         Orden::marcarVencidas();
-        $orden = $detalle->orden()->first();
+        $ruta = null;
+        try {
+            $completada = DB::transaction(function () use ($request, $detalle, $datos, $conductor, &$ruta) {
+                $orden = $detalle->orden()->lockForUpdate()->firstOrFail();
 
-        abort_unless($orden->conductor_id === $conductor->id, 403);                // debe ser suya
-        abort_unless(in_array($orden->estado, ['abierta', 'abierta_tarde'], true), 422, 'La orden no está abierta o ya venció.');
+                abort_unless($orden->conductor_id === $conductor->id, 403);                // debe ser suya
+                abort_unless(in_array($orden->estado, ['abierta', 'abierta_tarde'], true), 422, 'La orden no está abierta o ya venció.');
 
-        if ($orden->estado === 'abierta_tarde' && ! $orden->justificacion && empty($datos['justificacion'])) {
-            abort(422, 'La justificación es obligatoria para una orden abierta tarde.');
-        }
+                if ($orden->estado === 'abierta_tarde' && ! $orden->justificacion && empty($datos['justificacion'])) {
+                    abort(422, 'La justificación es obligatoria para una orden abierta tarde.');
+                }
 
-        if (! empty($datos['justificacion'])) {
-            $orden->update(['justificacion' => $datos['justificacion']]);
-        }
+                if (! empty($datos['justificacion'])) {
+                    $orden->update(['justificacion' => $datos['justificacion']]);
+                }
 
-        // Una sola foto de cada tipo por línea
-        abort_if(
-            $detalle->evidencias()->where('tipo', $datos['tipo'])->exists(),
-            422,
-            'Ese tipo de evidencia ya fue subido para esta línea.'
-        );
+                // Una sola foto de cada tipo por línea
+                abort_if(
+                    $detalle->evidencias()->where('tipo', $datos['tipo'])->exists(),
+                    422,
+                    'Ese tipo de evidencia ya fue subido para esta línea.'
+                );
 
-        DB::transaction(function () use ($request, $detalle, $orden, $datos) {
-            // storage/app/private/evidencias/{id_orden}/{id_detalle}/{tipo}/archivo
-            $ruta = $request->file('foto')->store(
-                "evidencias/{$orden->id}/{$detalle->id}/{$datos['tipo']}",
-                'local'
-            );
+                // storage/app/private/evidencias/{id_orden}/{id_detalle}/{tipo}/archivo
+                $ruta = $request->file('foto')->store(
+                    "evidencias/{$orden->id}/{$detalle->id}/{$datos['tipo']}",
+                    'local'
+                );
 
-            $detalle->evidencias()->create([
-                'tipo'         => $datos['tipo'],
-                'ruta'         => $ruta,
-                'fecha_subida' => now(),
-            ]);
+                abort_unless($ruta, 500, 'No se pudo guardar la evidencia.');
 
-            // La orden se completa solo cuando TODAS las líneas tienen las 4 fotos
-            $completa = $orden->detalles()->with('evidencias')->get()->every(
-                fn (DetalleOrden $linea) => $linea->evidencias
-                    ->pluck('tipo')
-                    ->unique()
-                    ->count() >= count(Evidencia::TIPOS)
-            );
-
-            if ($completa) {
-                $orden->update([
-                    'estado' => $orden->estado === 'abierta_tarde' ? 'completada_tarde' : 'completada',
-                    'fecha_completada' => now(),
+                $detalle->evidencias()->create([
+                    'tipo'         => $datos['tipo'],
+                    'ruta'         => $ruta,
+                    'fecha_subida' => now(),
                 ]);
+
+                // La orden se completa solo cuando TODAS las líneas tienen las 4 fotos
+                $completa = $orden->detalles()->with('evidencias')->get()->every(
+                    fn (DetalleOrden $linea) => $linea->evidencias
+                        ->pluck('tipo')
+                        ->unique()
+                        ->count() >= count(Evidencia::TIPOS)
+                );
+
+                if ($completa) {
+                    $orden->update([
+                        'estado' => $orden->estado === 'abierta_tarde' ? 'completada_tarde' : 'completada',
+                        'fecha_completada' => now(),
+                    ]);
+                }
+                return $completa;
+            });
+        } catch (\Throwable $error) {
+            if ($ruta) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($ruta);
             }
-        });
+
+            throw $error;
+        }
+
+        $orden = $detalle->orden;
 
         // Se recarga para ver el estado real tras la transacción
         $orden = $orden->fresh(['detalles.evidencias', 'gasolinera', 'conductor.usuario']);
 
         // Solo se avisa si esta foto fue la que cerró la orden
-        if (in_array($orden->estado, ['completada', 'completada_tarde'], true)) {
+        if ($completada) {
             $orden->avisar(new OrdenCompletada($orden));
         }
 
