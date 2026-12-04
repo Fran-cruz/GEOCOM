@@ -82,6 +82,10 @@ class ConductorController extends Controller
                 'email' => $datos['correo'] ?? null,
             ]));
             $conductor->update(Arr::only($datos, ['telefono', 'cargo', 'activo']));
+
+            if (array_key_exists('activo', $datos) && ! $conductor->activo) {
+                $conductor->usuario->tokens()->delete();
+            }
         });
 
         return $conductor->fresh('usuario');
@@ -90,7 +94,11 @@ class ConductorController extends Controller
     // No se borra: se desactiva para conservar el historial de órdenes
     public function destroy(string $id)
     {
-        Conductor::findOrFail($id)->update(['activo' => false]);
+        DB::transaction(function () use ($id) {
+            $conductor = Conductor::findOrFail($id);
+            $conductor->update(['activo' => false]);
+            $conductor->usuario->tokens()->delete();
+        });
 
         return response()->noContent();
     }
