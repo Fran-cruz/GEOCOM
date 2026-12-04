@@ -31,7 +31,7 @@ class ConductorController extends Controller
             'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'telefono'   => ['required', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
             'cargo'      => 'required|in:tecnico,tecnico_jefe_cuadrilla',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $conductor = DB::transaction(function () use ($datos) {
             // El password se cifra solo gracias al cast "hashed" del User
@@ -73,7 +73,7 @@ class ConductorController extends Controller
             'cargo'    => ['sometimes', Rule::in(['tecnico', 'tecnico_jefe_cuadrilla', $conductor->cargo])],
             'activo'   => 'sometimes|boolean',
             'contrasena' => ['sometimes', 'nullable', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         DB::transaction(function () use ($conductor, $datos) {
             if (filled($datos['contrasena'] ?? null)) {

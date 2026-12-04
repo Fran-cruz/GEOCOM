@@ -22,7 +22,7 @@ class AuthController extends Controller
             'correo'             => 'required|email|max:254',
             'contrasena'         => 'required|string|max:128',
             'nombre_dispositivo' => 'nullable|string|max:100', // para identificar el token
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $coincidencias = User::whereRaw('LOWER(email) = ?', [$datos['correo']])
             ->orderByRaw('CASE WHEN email = ? THEN 0 ELSE 1 END', [$datos['correo']])
@@ -81,7 +81,7 @@ class AuthController extends Controller
     {
         $datos = $request->validate([
             'contrasena' => 'required|string|max:128',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $usuario = $request->user();
         $rol = $usuario->roles()->wherePivot('activo', true)->first();
@@ -132,7 +132,7 @@ class AuthController extends Controller
             'correo'            => ['bail', 'sometimes', 'email', 'max:254', CorreoUsuario::unico($usuario->id)],
             'telefono'          => ['sometimes', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
             'contrasena_actual' => 'sometimes|nullable|string|max:128',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         if (array_key_exists('correo', $datos)
             && strcasecmp($datos['correo'], $usuario->email) !== 0
@@ -161,7 +161,7 @@ class AuthController extends Controller
         $datos = $request->validate([
             'contrasena_actual' => 'required|string|max:128',
             'contrasena'        => ['required', 'string', 'max:128', 'different:contrasena_actual', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $usuario = $request->user();
 
@@ -204,7 +204,7 @@ class AuthController extends Controller
             'correo'     => ['bail', 'required', 'email', 'max:254', CorreoUsuario::unico()],
             'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'rol'        => 'required|in:admin,contabilidad',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $usuario = DB::transaction(function () use ($datos) {
             $usuario = User::create([
@@ -231,7 +231,7 @@ class AuthController extends Controller
     {
         $datos = $request->validate([
             'rol' => 'sometimes|in:admin,contabilidad,conductor',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         return User::with('roles')
             ->when($datos['rol'] ?? null, fn ($consulta, $rol) => $consulta->whereHas(
@@ -258,7 +258,7 @@ class AuthController extends Controller
         $datos = $request->validate([
             'activo' => 'required|boolean',
             'contrasena_admin' => 'required|string|max:128',
-        ]);
+        ], ReglasEntrada::MENSAJES);
         $admin = $request->user();
         $activo = (bool) $datos['activo'];
 
@@ -296,7 +296,7 @@ class AuthController extends Controller
     {
         $datos = $request->validate([
             'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $usuario = User::findOrFail($id);
         $usuarioActual = $request->user();

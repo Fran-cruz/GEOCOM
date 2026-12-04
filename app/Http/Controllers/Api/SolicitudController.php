@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Solicitud;
+use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
 
 class SolicitudController extends Controller
@@ -33,7 +34,7 @@ class SolicitudController extends Controller
             'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|min:3|max:150',
             'descripcion_actividad' => 'required|string|min:5|max:1000',
             'es_foranea'            => 'sometimes|boolean',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $solicitud = Solicitud::create($datos + ['conductor_id' => $conductor->id]);
 
@@ -56,7 +57,7 @@ class SolicitudController extends Controller
             'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|min:3|max:150',
             'descripcion_actividad' => 'required|string|min:5|max:1000',
             'es_foranea'            => 'sometimes|boolean',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $solicitud->update([
             'tipo_destino'          => $datos['tipo_destino'],

@@ -29,7 +29,7 @@ class GasolineraController extends Controller
                 'max:100',
                 'unique:gasolineras,codigo_qr',
             ], // texto del QR físico
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         return response()->json(Gasolinera::create($datos), 201);
     }
@@ -50,7 +50,7 @@ class GasolineraController extends Controller
             'codigo_qr' => ['sometimes', 'string', 'max:100', Rule::unique('gasolineras', 'codigo_qr')->ignore($gasolinera->id)],
             'activo'    => 'sometimes|boolean',
             'requiere_qr' => 'sometimes|boolean',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $requiereQr = $datos['requiere_qr'] ?? $gasolinera->requiere_qr;
         $codigoQr = $datos['codigo_qr'] ?? $gasolinera->codigo_qr;

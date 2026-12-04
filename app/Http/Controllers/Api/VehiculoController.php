@@ -31,7 +31,7 @@ class VehiculoController extends Controller
             'tipo_combustible' => 'sometimes|in:diesel,gasolina',
             // Opcional: si no viene, la base usa 8.00 km/litro
             'rendimiento_km_litro' => 'sometimes|numeric|between:0.01,99.99',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         return response()->json(Vehiculo::create($datos), 201);
     }
@@ -54,7 +54,7 @@ class VehiculoController extends Controller
             'tipo_combustible' => 'sometimes|in:diesel,gasolina',
             'rendimiento_km_litro' => 'sometimes|numeric|between:0.01,99.99',
             'activo'           => 'sometimes|boolean',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $vehiculo->update($datos);
 
@@ -77,7 +77,7 @@ class VehiculoController extends Controller
 
         $request->validate([
             'foto' => 'required|image|mimes:jpg,jpeg,png|max:5120',
-        ]);
+        ], ReglasEntrada::MENSAJES);
 
         $anterior = $vehiculo->foto_ruta;
 
