@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\ReglasEntrada;
 use App\Models\Vehiculo;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,11 +19,15 @@ class VehiculoController extends Controller
 
     public function store(Request $request)
     {
+        if (is_string($request->input('placa'))) {
+            $request->merge(['placa' => strtoupper($request->input('placa'))]);
+        }
+
         $datos = $request->validate([
-            'placa'            => 'required|string|max:15|unique:vehiculos,placa',
-            'marca'            => 'required|string|max:50',
-            'modelo'           => 'required|string|max:80',
-            'anio'             => 'nullable|integer|between:1980,2100',
+            'placa'            => ['required', 'string', 'min:4', 'max:15', 'regex:' . ReglasEntrada::PLACA, 'unique:vehiculos,placa'],
+            'marca'            => ['required', 'string', 'max:50', 'regex:' . ReglasEntrada::MARCA_MODELO],
+            'modelo'           => ['required', 'string', 'max:80', 'regex:' . ReglasEntrada::MARCA_MODELO],
+            'anio'             => 'nullable|integer|between:1980,' . (now()->year + 1),
             'tipo_combustible' => 'sometimes|in:diesel,gasolina',
             // Opcional: si no viene, la base usa 8.00 km/litro
             'rendimiento_km_litro' => 'sometimes|numeric|between:0.01,99.99',
@@ -42,10 +47,10 @@ class VehiculoController extends Controller
 
         $datos = $request->validate([
             // ignore(): permite conservar su propia placa sin error de "ya existe"
-            'placa'            => ['sometimes', 'string', 'max:15', Rule::unique('vehiculos', 'placa')->ignore($vehiculo->id)],
-            'marca'            => 'sometimes|string|max:50',
-            'modelo'           => 'sometimes|string|max:80',
-            'anio'             => 'nullable|integer|between:1980,2100',
+            'placa'            => ['sometimes', 'string', 'min:4', 'max:15', 'regex:' . ReglasEntrada::PLACA, Rule::unique('vehiculos', 'placa')->ignore($vehiculo->id)],
+            'marca'            => ['sometimes', 'string', 'max:50', 'regex:' . ReglasEntrada::MARCA_MODELO],
+            'modelo'           => ['sometimes', 'string', 'max:80', 'regex:' . ReglasEntrada::MARCA_MODELO],
+            'anio'             => 'nullable|integer|between:1980,' . (now()->year + 1),
             'tipo_combustible' => 'sometimes|in:diesel,gasolina',
             'rendimiento_km_litro' => 'sometimes|numeric|between:0.01,99.99',
             'activo'           => 'sometimes|boolean',

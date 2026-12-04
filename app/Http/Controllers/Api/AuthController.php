@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\ReglasEntrada;
 use App\Models\{Rol, User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +17,8 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $datos = $request->validate([
-            'correo'             => 'required|email',
-            'contrasena'         => 'required|string',
+            'correo'             => 'required|email|max:254',
+            'contrasena'         => 'required|string|max:128',
             'nombre_dispositivo' => 'nullable|string|max:100', // para identificar el token
         ]);
 
@@ -68,7 +69,7 @@ class AuthController extends Controller
     public function verificarContrasena(Request $request)
     {
         $datos = $request->validate([
-            'contrasena' => 'required|string',
+            'contrasena' => 'required|string|max:128',
         ]);
 
         $usuario = $request->user();
@@ -114,10 +115,10 @@ class AuthController extends Controller
         $usuario = $request->user();
 
         $datos = $request->validate([
-            'nombre'            => 'sometimes|string|min:2|max:100',
+            'nombre'            => ['sometimes', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
             'correo'            => ['sometimes', 'email', 'max:254', Rule::unique('users', 'email')->ignore($usuario->id)],
-            'telefono'          => 'sometimes|string|max:20',
-            'contrasena_actual' => 'sometimes|nullable|string',
+            'telefono'          => ['sometimes', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
+            'contrasena_actual' => 'sometimes|nullable|string|max:128',
         ]);
 
         if (array_key_exists('correo', $datos)
@@ -145,8 +146,8 @@ class AuthController extends Controller
     public function cambiarMiContrasena(Request $request)
     {
         $datos = $request->validate([
-            'contrasena_actual' => 'required|string',
-            'contrasena'        => 'required|string|min:8|max:128|different:contrasena_actual',
+            'contrasena_actual' => 'required|string|max:128',
+            'contrasena'        => ['required', 'string', 'max:128', 'different:contrasena_actual', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
         ]);
 
         $usuario = $request->user();
@@ -184,9 +185,9 @@ class AuthController extends Controller
     public function crearUsuario(Request $request)
     {
         $datos = $request->validate([
-            'nombre'     => 'required|string|max:255',
-            'correo'     => 'required|email|unique:users,email',
-            'contrasena' => 'required|string|min:8',
+            'nombre'     => ['required', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
+            'correo'     => 'required|email|max:254|unique:users,email',
+            'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'rol'        => 'required|in:admin,contabilidad',
         ]);
 
@@ -241,7 +242,7 @@ class AuthController extends Controller
     public function cambiarContrasena(Request $request, string $id)
     {
         $datos = $request->validate([
-            'contrasena' => 'required|string|min:8',
+            'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
         ]);
 
         $usuario = User::findOrFail($id);

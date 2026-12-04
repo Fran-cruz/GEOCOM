@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\ReglasEntrada;
 use App\Models\{Conductor, Rol, User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -22,11 +23,11 @@ class ConductorController extends Controller
     public function store(Request $request)
     {
         $datos = $request->validate([
-            'nombre'     => 'required|string|max:255',
-            'correo'     => 'required|email|unique:users,email',
-            'contrasena' => 'required|string|min:8',
-            'telefono'   => 'required|string|max:20',
-            'cargo'      => 'required|string|max:100',
+            'nombre'     => ['required', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
+            'correo'     => 'required|email|max:254|unique:users,email',
+            'contrasena' => ['required', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
+            'telefono'   => ['required', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
+            'cargo'      => 'required|in:tecnico,tecnico_jefe_cuadrilla',
         ]);
 
         $conductor = DB::transaction(function () use ($datos) {
@@ -60,13 +61,13 @@ class ConductorController extends Controller
         $conductor = Conductor::findOrFail($id);
 
         $datos = $request->validate([
-            'nombre'   => 'sometimes|string|max:255',
+            'nombre'   => ['sometimes', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::NOMBRE],
             // ignore(): permite conservar su propio correo sin error de "ya existe"
-            'correo'   => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($conductor->usuario_id)],
-            'telefono' => 'sometimes|string|max:20',
-            'cargo'    => 'sometimes|string|max:100',
+            'correo'   => ['sometimes', 'email', 'max:254', Rule::unique('users', 'email')->ignore($conductor->usuario_id)],
+            'telefono' => ['sometimes', 'string', 'max:20', 'regex:' . ReglasEntrada::TELEFONO],
+            'cargo'    => ['sometimes', Rule::in(['tecnico', 'tecnico_jefe_cuadrilla', $conductor->cargo])],
             'activo'   => 'sometimes|boolean',
-            'contrasena' => 'sometimes|nullable|string|min:8|max:128',
+            'contrasena' => ['sometimes', 'nullable', 'string', 'max:128', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
         ]);
 
         DB::transaction(function () use ($conductor, $datos) {

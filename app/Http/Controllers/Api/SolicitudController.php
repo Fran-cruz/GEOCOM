@@ -30,8 +30,8 @@ class SolicitudController extends Controller
             'tipo_destino'          => 'required|in:vehiculo,mgp,ambos',
             // required_if: vehículo obligatorio si el destino incluye vehículo; MGP igual con su descripción
             'vehiculo_id'           => 'required_if:tipo_destino,vehiculo,ambos|nullable|exists:vehiculos,id',
-            'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|max:150',
-            'descripcion_actividad' => 'required|string|max:1000',
+            'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|min:3|max:150',
+            'descripcion_actividad' => 'required|string|min:5|max:1000',
             'es_foranea'            => 'sometimes|boolean',
         ]);
 
@@ -53,8 +53,8 @@ class SolicitudController extends Controller
         $datos = $request->validate([
             'tipo_destino'          => 'required|in:vehiculo,mgp,ambos',
             'vehiculo_id'           => 'required_if:tipo_destino,vehiculo,ambos|nullable|exists:vehiculos,id',
-            'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|max:150',
-            'descripcion_actividad' => 'required|string|max:1000',
+            'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|min:3|max:150',
+            'descripcion_actividad' => 'required|string|min:5|max:1000',
             'es_foranea'            => 'sometimes|boolean',
         ]);
 

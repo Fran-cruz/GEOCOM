@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\ReglasEntrada;
 use App\Models\Gasolinera;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,8 +19,8 @@ class GasolineraController extends Controller
     public function store(Request $request)
     {
         $datos = $request->validate([
-            'nombre'    => 'required|string|max:100',
-            'direccion' => 'nullable|string|max:255',
+            'nombre'    => ['required', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::GASOLINERA],
+            'direccion' => ['nullable', 'string', 'max:255', 'regex:' . ReglasEntrada::DIRECCION],
             'requiere_qr' => 'sometimes|boolean',
             'codigo_qr' => [
                 Rule::requiredIf(fn () => $request->boolean('requiere_qr', true)),
@@ -43,8 +44,8 @@ class GasolineraController extends Controller
         $gasolinera = Gasolinera::findOrFail($id);
 
         $datos = $request->validate([
-            'nombre'    => 'sometimes|string|max:100',
-            'direccion' => 'nullable|string|max:255',
+            'nombre'    => ['sometimes', 'string', 'min:2', 'max:100', 'regex:' . ReglasEntrada::GASOLINERA],
+            'direccion' => ['nullable', 'string', 'max:255', 'regex:' . ReglasEntrada::DIRECCION],
             // ignore(): permite conservar su propio código sin error de "ya existe"
             'codigo_qr' => ['sometimes', 'string', 'max:100', Rule::unique('gasolineras', 'codigo_qr')->ignore($gasolinera->id)],
             'activo'    => 'sometimes|boolean',
