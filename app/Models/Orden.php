@@ -13,10 +13,11 @@ class Orden extends Model
     protected $fillable = [
         'numero_orden', 'solicitud_id', 'conductor_id', 'gasolinera_id', 'asignado_por',
         'estado', 'horas_vigencia', 'justificacion', 'fecha_asignacion', 'vence_asignacion',
-        'fecha_apertura', 'vence_apertura', 'fecha_completada',
+        'fecha_apertura', 'vence_apertura', 'fecha_completada', 'rehabilitada',
     ];
     // Los timestamp se convierten en objetos Carbon (permiten ->format(), ->addHours(), etc.)
     protected $casts = [
+        'rehabilitada' => 'boolean',
         'fecha_asignacion' => 'datetime',
         'vence_asignacion' => 'datetime',
         'fecha_apertura'   => 'datetime',

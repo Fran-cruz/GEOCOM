@@ -188,18 +188,21 @@ class OrdenController extends Controller
 
         $ahora = now();
 
-        $orden->update([
-            'estado'           => 'abierta_tarde',
+        $actualizada = Orden::whereKey($orden->id)->where('estado', 'vencida')->update([
+            'estado'           => 'pendiente',
+            'rehabilitada'     => true,
             'horas_vigencia'   => $datos['horas_vigencia'],
             'justificacion'    => null,
             'asignado_por'     => $request->user()->id,
             'fecha_asignacion' => $ahora,
             'vence_asignacion' => $ahora->copy()->addHours($datos['horas_vigencia']),
-            'fecha_apertura'   => $ahora,
-            'vence_apertura'   => $ahora->copy()->addMinutes(15),
+            'fecha_apertura'   => null,
+            'vence_apertura'   => null,
             'fecha_completada' => null,
         ]);
 
+        abort_unless($actualizada, 422, 'Solo se pueden rehabilitar órdenes vencidas.');
+        $orden->refresh();
         $orden->avisar(new OrdenAsignada($orden));
 
         return response()->json($orden->fresh([
@@ -248,13 +251,7 @@ class OrdenController extends Controller
         }
 
         // Desde el escaneo tiene 15 minutos para subir las evidencias
-        $orden->update([
-            'estado'         => 'abierta',
-            'fecha_apertura' => now(),
-            'vence_apertura' => now()->addMinutes(15),
-        ]);
-
-        return $orden->load('detalles.vehiculo', 'gasolinera', 'detalles.evidencias');
+        return $this->iniciarApertura($orden);
     }
 
     // El conductor abre desde la app una orden de una gasolinera sin QR.
@@ -275,11 +272,17 @@ class OrdenController extends Controller
         abort_unless($orden->estado === 'pendiente', 422, 'La orden no está pendiente o ya venció.');
         abort_unless($orden->sinQr(), 422, 'Esta gasolinera requiere escanear el código QR.');
 
+        return $this->iniciarApertura($orden);
+    }
+
+    private function iniciarApertura(Orden $orden): Orden
+    {
         $ahora = now();
         $actualizada = Orden::where('id', $orden->id)
             ->where('estado', 'pendiente')
+            ->where('vence_asignacion', '>=', $ahora)
             ->update([
-                'estado'         => 'abierta',
+                'estado'         => $orden->rehabilitada ? 'abierta_tarde' : 'abierta',
                 'fecha_apertura' => $ahora,
                 'vence_apertura' => $ahora->copy()->addMinutes(15),
             ]);
