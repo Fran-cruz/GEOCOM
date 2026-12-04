@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\FechaHonduras;
 use App\Models\{DetalleOrden, Evidencia, Gasolinera, Orden, Solicitud};
 use App\Models\Vehiculo;
 use App\Notifications\{OrdenAsignada, OrdenCompletada};
@@ -27,8 +28,8 @@ class OrdenController extends Controller
             })
             ->when($request->conductor_id,  fn ($q, $v) => $q->where('conductor_id', $v))
             ->when($request->gasolinera_id, fn ($q, $v) => $q->where('gasolinera_id', $v))
-            ->when($request->desde,         fn ($q, $v) => $q->whereDate('fecha_asignacion', '>=', $v))
-            ->when($request->hasta,         fn ($q, $v) => $q->whereDate('fecha_asignacion', '<=', $v))
+            ->when($request->desde,         fn ($q, $v) => $q->where('fecha_asignacion', '>=', FechaHonduras::inicioUtc($v)))
+            ->when($request->hasta,         fn ($q, $v) => $q->where('fecha_asignacion', '<', FechaHonduras::siguienteDiaUtc($v)))
             ->latest('fecha_asignacion');
 
         // El conductor solo ve las suyas, sin vencidas, y las pendientes en versión reducida

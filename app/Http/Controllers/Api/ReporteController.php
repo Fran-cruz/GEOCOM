@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\FechaHonduras;
 use App\Models\Conductor;
 use App\Models\DetalleOrden;
 use App\Models\Gasolinera;
@@ -179,8 +180,8 @@ class ReporteController extends Controller
         return DetalleOrden::query()
             ->join('ordenes', 'ordenes.id', '=', 'detalle_ordenes.orden_id')
             ->whereIn('ordenes.estado', ['completada', 'completada_tarde'])
-            ->when($request->input('desde'), fn ($query, $value) => $query->whereDate('ordenes.fecha_completada', '>=', $value))
-            ->when($request->input('hasta'), fn ($query, $value) => $query->whereDate('ordenes.fecha_completada', '<=', $value))
+            ->when($request->input('desde'), fn ($query, $value) => $query->where('ordenes.fecha_completada', '>=', FechaHonduras::inicioUtc($value)))
+            ->when($request->input('hasta'), fn ($query, $value) => $query->where('ordenes.fecha_completada', '<', FechaHonduras::siguienteDiaUtc($value)))
             ->when($request->input('conductor_id'), fn ($query, $value) => $query->where('ordenes.conductor_id', $value))
             ->when($request->input('gasolinera_id'), fn ($query, $value) => $query->where('ordenes.gasolinera_id', $value));
     }
@@ -195,8 +196,8 @@ class ReporteController extends Controller
         return DetalleOrden::with(['orden.gasolinera', 'orden.conductor.usuario', 'vehiculo'])
             ->whereHas('orden', function ($query) use ($request, $conductorId, $gasolineraId) {
                 $query->whereIn('estado', ['completada', 'completada_tarde'])
-                    ->when($request->input('desde'), fn ($q, $value) => $q->whereDate('fecha_completada', '>=', $value))
-                    ->when($request->input('hasta'), fn ($q, $value) => $q->whereDate('fecha_completada', '<=', $value))
+                    ->when($request->input('desde'), fn ($q, $value) => $q->where('fecha_completada', '>=', FechaHonduras::inicioUtc($value)))
+                    ->when($request->input('hasta'), fn ($q, $value) => $q->where('fecha_completada', '<', FechaHonduras::siguienteDiaUtc($value)))
                     ->when($conductorId, fn ($q, $value) => $q->where('conductor_id', $value))
                     ->when($gasolineraId, fn ($q, $value) => $q->where('gasolinera_id', $value));
             })
@@ -210,8 +211,8 @@ class ReporteController extends Controller
         $gasolineraId = $gasolineraId ?? ($request->filled('gasolinera_id') ? (int) $request->input('gasolinera_id') : null);
 
         return Orden::where('estado', 'vencida')
-            ->when($request->input('desde'), fn ($query, $value) => $query->whereDate('fecha_asignacion', '>=', $value))
-            ->when($request->input('hasta'), fn ($query, $value) => $query->whereDate('fecha_asignacion', '<=', $value))
+            ->when($request->input('desde'), fn ($query, $value) => $query->where('fecha_asignacion', '>=', FechaHonduras::inicioUtc($value)))
+            ->when($request->input('hasta'), fn ($query, $value) => $query->where('fecha_asignacion', '<', FechaHonduras::siguienteDiaUtc($value)))
             ->when($conductorId, fn ($query, $value) => $query->where('conductor_id', $value))
             ->when($gasolineraId, fn ($query, $value) => $query->where('gasolinera_id', $value))
             ->count();
@@ -241,7 +242,7 @@ class ReporteController extends Controller
     private function porMes($lineas): array
     {
         return $lineas
-            ->groupBy(fn ($linea) => Carbon::parse($linea->orden->fecha_completada)->format('Y-m'))
+            ->groupBy(fn ($linea) => $linea->orden->fecha_completada->copy()->timezone(FechaHonduras::ZONA)->format('Y-m'))
             ->map(fn ($grupo, $mes) => [
                     'mes' => $mes,
                     'monto_total' => round((float) $grupo->sum('monto'), 2),
