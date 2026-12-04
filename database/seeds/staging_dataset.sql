@@ -79,9 +79,9 @@ INSERT INTO vehiculos (id, placa, marca, modelo, anio, tipo_combustible, activo,
                                                                                                              (22, 'HCF-1022', 'Nissan', 'NP300 cabina sencilla', 2021, 'diesel', 1, NOW(), NOW()),
                                                                                                              (23, 'HCF-1023', 'Nissan', 'NP300 cabina sencilla', 2019, 'diesel', 1, NOW(), NOW()),
                                                                                                              (24, 'HCF-1024', 'Nissan', 'NP300 cabina sencilla', 2020, 'diesel', 0, NOW(), NOW());
-INSERT INTO gasolineras (id, nombre, direccion, codigo_qr, requiere_qr, activo, created_at, updated_at) VALUES
-                                                                                                            (1, 'Puma del Estadio', 'La Ceiba, Atlantida', 'QR-PUMA-ESTADIO-001', 1, 1, NOW(), NOW()),
-                                                                                                            (2, 'Foránea', NULL, NULL, 0, 1, NOW(), NOW());
+INSERT INTO gasolineras (id, nombre, direccion, codigo_qr, requiere_qr, es_foranea, activo, created_at, updated_at) VALUES
+                                                                                                            (1, 'Puma del Estadio', 'La Ceiba, Atlantida', 'QR-PUMA-ESTADIO-001', 1, 0, 1, NOW(), NOW()),
+                                                                                                            (2, 'Foránea', NULL, NULL, 0, 1, 1, NOW(), NOW());
 INSERT INTO solicitudes (id, conductor_id, tipo_destino, vehiculo_id, descripcion_mgp, descripcion_actividad, es_foranea, estado, created_at, updated_at) VALUES
                                                                                                                                                               (1, 14, 'vehiculo', 21, NULL, 'Viaje a Tocoa por mantenimiento de equipo', 1, 'pendiente', '2026-11-04 03:00:00', '2026-11-04 03:00:00'),
                                                                                                                                                               (2, 6, 'vehiculo', 23, NULL, 'Recoleccion de insumos en Olanchito', 0, 'rechazada', '2026-10-19 06:00:00', '2026-10-19 06:00:00'),

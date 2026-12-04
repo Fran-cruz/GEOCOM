@@ -98,7 +98,7 @@ class OrdenController extends Controller
             $ahora = now();
 
             $gasolinera = $solicitud->es_foranea
-                ? Gasolinera::where('nombre', 'Foránea')->where('activo', true)->first()
+                ? Gasolinera::where('es_foranea', true)->where('activo', true)->first()
                 : Gasolinera::where('activo', true)->find($datos['gasolinera_id'] ?? null);
 
             abort_unless(
