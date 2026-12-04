@@ -6,6 +6,7 @@ use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 
 class ReporteWebController extends Controller
@@ -92,11 +93,12 @@ class ReporteWebController extends Controller
         })->values()->all();
         $filtrosOrdenes = [...$apiFilters, 'per_page' => 100];
         $orders = GeocomApiData::allRecords($api, '/ordenes', $filtrosOrdenes);
+        $pdfOrders = $this->normalizePdfOrders($orders);
 
         return Pdf::loadView('pdf.reporte-ordenes', [
             'resumen' => $summary,
             'por_combustible' => $porCombustible,
-            'ordenes' => GeocomApiData::objects($orders),
+            'ordenes' => $pdfOrders,
             'generadoEn' => now()->format('d/m/Y H:i'),
             'usuario' => $request->user(),
             'filtrosAplicados' => array_filter([
@@ -108,6 +110,86 @@ class ReporteWebController extends Controller
                 'Pendiente', 'Abierta', 'Abierta tarde', 'Completada', 'Completada tarde', 'Vencida',
             ]),
         ])->setPaper('a4', 'landscape')->download('reporte-ordenes-'.now()->format('Ymd-His').'.pdf');
+    }
+
+    private function normalizePdfOrders(array $orders): array
+    {
+        $orders = array_map(function ($order) {
+            $order = $this->pdfRecordArray($order);
+            $fechaAsignacion = $order['fecha_asignacion'] ?? null;
+            $conductor = $this->normalizePdfRelation($order['conductor'] ?? null, []);
+            if ($conductor !== null) {
+                $conductor['usuario'] = $this->normalizePdfRelation(
+                    $conductor['usuario'] ?? null,
+                    ['name' => null]
+                );
+            }
+
+            $details = $order['detalles'] ?? [];
+            $details = is_array($details) ? array_values(array_map(function ($detail) {
+                $detail = $this->pdfRecordArray($detail);
+                $conciliation = $this->normalizePdfRelation(
+                    $detail['conciliacion'] ?? null,
+                    ['estado' => null, 'monto_real' => null]
+                );
+
+                return [
+                    ...$detail,
+                    'precio_galon' => $detail['precio_galon'] ?? null,
+                    'galones_estimados' => $detail['galones_estimados'] ?? null,
+                    'km_estimados' => $detail['km_estimados'] ?? null,
+                    'monto' => $detail['monto'] ?? 0,
+                    'tipo_combustible' => $detail['tipo_combustible'] ?? null,
+                    'descripcion_mgp' => $detail['descripcion_mgp'] ?? null,
+                    'vehiculo' => $this->normalizePdfRelation(
+                        $detail['vehiculo'] ?? null,
+                        ['placa' => null, 'marca' => null, 'modelo' => null]
+                    ),
+                    'conciliacion' => $conciliation,
+                ];
+            }, $details)) : [];
+
+            return [
+                ...$order,
+                'numero_orden' => $order['numero_orden'] ?? null,
+                'fecha_asignacion' => $fechaAsignacion === null || $fechaAsignacion === ''
+                    ? null
+                    : Carbon::parse($fechaAsignacion),
+                'estado' => $order['estado'] ?? null,
+                'monto_total' => $order['monto_total'] ?? $order['monto_autorizado'] ?? null,
+                'monto_autorizado' => $order['monto_autorizado'] ?? $order['monto_total'] ?? null,
+                'conductor' => $conductor,
+                'gasolinera' => $this->normalizePdfRelation(
+                    $order['gasolinera'] ?? null,
+                    ['nombre' => null]
+                ),
+                'vehiculo' => $this->normalizePdfRelation(
+                    $order['vehiculo'] ?? null,
+                    ['placa' => null, 'marca' => null, 'modelo' => null]
+                ),
+                'detalles' => $details,
+            ];
+        }, $orders);
+
+        return GeocomApiData::objects($orders);
+    }
+
+    private function normalizePdfRelation($relation, array $defaults): ?array
+    {
+        if ($relation === null) {
+            return null;
+        }
+
+        return array_replace($defaults, $this->pdfRecordArray($relation));
+    }
+
+    private function pdfRecordArray($record): array
+    {
+        if (is_array($record)) {
+            return $record;
+        }
+
+        return is_object($record) ? get_object_vars($record) : [];
     }
 
     private function filters(Request $request): array

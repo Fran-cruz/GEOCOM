@@ -67,4 +67,32 @@ class WebReportesPdfTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
     }
+
+    public function test_report_pdf_handles_orders_with_optional_detail_fields_missing(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'ordenes'
+            ? Http::response([
+                'data' => [[
+                    'id' => 42,
+                    'numero_orden' => 'ORD-42',
+                    'estado' => 'vencida',
+                    'fecha_asignacion' => '2026-12-01T10:00:00',
+                    'detalles' => [[
+                        'id' => 84,
+                        'tipo_combustible' => 'diesel',
+                        'monto' => 120,
+                    ]],
+                ]],
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => 100,
+                'total' => 1,
+            ])
+            : null);
+        $this->signInToPortal('supervisor');
+
+        $this->get('/reportes/exportar-pdf')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    }
 }
