@@ -66,6 +66,7 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
     Route::middleware('can:admin')->group(function () {
         Route::post('usuarios', [AuthController::class, 'crearUsuario']);
         Route::get('usuarios', [AuthController::class, 'listarUsuarios']);
+        Route::put('usuarios/{id}/estado', [AuthController::class, 'cambiarEstado']);
         Route::put('usuarios/{id}/contrasena', [AuthController::class, 'cambiarContrasena']);
         Route::apiResource('conductores', ConductorController::class)->only(['store', 'update', 'destroy']);
         Route::apiResource('vehiculos', VehiculoController::class)->only(['store', 'update', 'destroy']);

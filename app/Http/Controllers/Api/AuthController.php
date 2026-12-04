@@ -250,6 +250,44 @@ class AuthController extends Controller
             });
     }
 
+    public function cambiarEstado(Request $request, string $id)
+    {
+        $datos = $request->validate([
+            'activo' => 'required|boolean',
+            'contrasena_admin' => 'required|string|max:128',
+        ]);
+        $admin = $request->user();
+        $activo = (bool) $datos['activo'];
+
+        if (! Hash::check($datos['contrasena_admin'], $admin->password)) {
+            throw ValidationException::withMessages([
+                'contrasena_admin' => ['La contraseña del administrador es incorrecta.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($admin, $id, $activo) {
+            // Serializa cambios de estado que podrían desactivar al último administrador.
+            $rolAdmin = Rol::where('nombre', 'admin')->lockForUpdate()->firstOrFail();
+            abort_unless($admin->tieneRol('admin'), 403);
+
+            $usuario = User::lockForUpdate()->findOrFail($id);
+            $rol = $usuario->roles()->whereIn('nombre', ['admin', 'contabilidad'])->firstOrFail();
+
+            if (! $activo) {
+                abort_if($usuario->id === $admin->id, 422, 'No puedes desactivar tu propia cuenta.');
+                if ($rol->id === $rolAdmin->id && $rol->pivot->activo) {
+                    $activos = DB::table('rol_usuario')->where('rol_id', $rolAdmin->id)->where('activo', true)->count();
+                    abort_if($activos <= 1, 422, 'Debe quedar al menos un administrador activo.');
+                }
+                $usuario->tokens()->delete();
+            }
+
+            $usuario->roles()->updateExistingPivot($rol->id, ['activo' => $activo]);
+        });
+
+        return response()->json(['id' => (int) $id, 'activo' => $activo]);
+    }
+
     // Cambia la contraseña de un usuario, excepto la de otro administrador.
     public function cambiarContrasena(Request $request, string $id)
     {
