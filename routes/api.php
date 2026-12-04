@@ -18,7 +18,7 @@ Route::get('/user', function (Request $request) {
 })->middleware(['auth:sanctum', 'can:usuario-activo']);
 
 // Pública: único endpoint que no requiere token
-Route::post('login', [AuthController::class, 'login']);
+Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
 
@@ -26,7 +26,7 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
     Route::get('yo', [AuthController::class, 'yo']);
     Route::put('perfil', [AuthController::class, 'actualizarPerfil']);
     Route::put('perfil/contrasena', [AuthController::class, 'cambiarMiContrasena'])->middleware('throttle:6,1');
-    Route::post('verificar-contrasena', [AuthController::class, 'verificarContrasena']);
+    Route::post('verificar-contrasena', [AuthController::class, 'verificarContrasena'])->middleware('throttle:verificar-contrasena');
 
     // --- Solo conductor ---
     Route::middleware('can:conductor')->group(function () {
