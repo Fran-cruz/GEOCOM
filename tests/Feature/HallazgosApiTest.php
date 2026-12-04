@@ -63,6 +63,16 @@ class HallazgosApiTest extends TestCase
         $this->assertSame(3, $usuario->tokens()->count());
     }
 
+    public function test_login_devuelve_la_misma_respuesta_para_credenciales_invalidas(): void
+    {
+        $usuario = $this->usuario('admin');
+        $datos = ['correo' => $usuario->email, 'contrasena' => 'ClaveIncorrecta123'];
+        $conocido = $this->postJson('/api/login', $datos)->assertUnauthorized()->json();
+
+        $datos['correo'] = 'cuenta-inexistente@example.com';
+        $this->postJson('/api/login', $datos)->assertUnauthorized()->assertExactJson($conocido);
+    }
+
     public function test_verificacion_de_contrasena_tiene_limite_por_usuario(): void
     {
         $usuario = $this->usuario('admin');
@@ -140,6 +150,7 @@ class HallazgosApiTest extends TestCase
         $id = $this->postJson('/api/ordenes', $datos)->assertCreated()
             ->assertJsonPath('detalles.0.descripcion_mgp', 'Generador')->json('id');
         $this->postJson('/api/ordenes', $datos)->assertUnprocessable();
+        $this->postJson("/api/solicitudes/{$solicitud->id}/rechazar")->assertUnprocessable();
 
         $orden = Orden::findOrFail($id);
         $orden->update(['estado' => 'vencida']);
@@ -167,6 +178,19 @@ class HallazgosApiTest extends TestCase
         $this->token($admin->createToken('reportes')->plainTextToken);
         $this->getJson('/api/reportes/resumen?desde=2026-11-30&hasta=2026-11-30')
             ->assertOk()->assertJsonPath('por_mes.0.mes', '2026-11');
+
+        $exportacion = $this->getJson('/api/reportes/exportar?tipo=resumen&desde=2026-11-30&hasta=2026-11-30')
+            ->assertOk()->assertDownload();
+        $ruta = tempnam(sys_get_temp_dir(), 'geocom-xlsx-');
+        try {
+            file_put_contents($ruta, $exportacion->streamedContent());
+            $libro = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($ruta);
+            $hoja = $libro->getSheetByName('Ordenes');
+            $this->assertSame('30/11/2026 20:00', $hoja->getCell('A2')->getFormattedValue());
+            $libro->disconnectWorksheets();
+        } finally {
+            unlink($ruta);
+        }
     }
 
     public function test_filtros_invalidos_y_rango_maximo_de_reportes(): void
