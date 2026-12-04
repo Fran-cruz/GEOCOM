@@ -71,8 +71,8 @@ class OrdenController extends Controller
             'horas_vigencia'             => 'required|integer|between:1,3',
             'detalles'                   => 'required|array|min:1|max:2', // máx. una línea de vehículo y una de MGP
             'detalles.*.tipo_destino'    => 'required|in:vehiculo,mgp',
-            'detalles.*.monto'           => 'required|numeric|min:0.01|max:99999999.99',
-        ]);
+            'detalles.*.monto'           => 'required|numeric|min:0.01|max:' . $this->montoMaximo(),
+        ], $this->mensajesMonto('detalles.*.monto'));
 
         // Transacción: orden + líneas + cambio de estado de la solicitud, o nada
         $orden = DB::transaction(function () use ($datos, $request) {
@@ -168,12 +168,12 @@ class OrdenController extends Controller
     public function estimar(Request $request)
     {
         $datos = $request->validate([
-            'monto'            => 'required|numeric|min:0.01',
+            'monto'            => 'required|numeric|min:0.01|max:' . $this->montoMaximo(),
             'vehiculo_id'      => 'nullable|required_without:tipo_combustible|exists:vehiculos,id',
             'tipo_combustible' => 'nullable|in:diesel,gasolina',
             'ciudad'           => 'nullable|in:tegucigalpa,san_pedro_sula',
             'combustible'      => 'nullable|in:regular,super,diesel',
-        ]);
+        ], $this->mensajesMonto('monto'));
 
         $vehiculo = ($datos['vehiculo_id'] ?? null) ? Vehiculo::findOrFail($datos['vehiculo_id']) : null;
         $tipo = $vehiculo?->tipo_combustible ?: ($datos['tipo_combustible'] ?? 'gasolina');
@@ -421,6 +421,19 @@ class OrdenController extends Controller
         }
 
         return $this->presentarParaConductor($orden);
+    }
+
+    // Tope de negocio para el monto de una línea (config/combustible.php)
+    private function montoMaximo(): float
+    {
+        return (float) config('combustible.monto_maximo');
+    }
+
+    private function mensajesMonto(string $campo): array
+    {
+        return [
+            "{$campo}.max" => 'El monto no puede ser mayor a L ' . number_format($this->montoMaximo(), 2) . '.',
+        ];
     }
 
     // Antes del escaneo la orden está oculta: el conductor no ve montos ni líneas.

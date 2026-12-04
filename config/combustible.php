@@ -10,4 +10,7 @@ return [
 
     // Combustibles que se muestran en la app (tabla de precios e historial).
     'visibles' => ['regular', 'super', 'diesel'],
+
+    // Monto máximo (en lempiras) que se puede autorizar en una línea de orden.
+    'monto_maximo' => (float) env('COMBUSTIBLE_MONTO_MAXIMO', 20000),
 ];
