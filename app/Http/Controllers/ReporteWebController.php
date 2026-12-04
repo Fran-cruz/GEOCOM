@@ -112,6 +112,154 @@ class ReporteWebController extends Controller
         ])->setPaper('a4', 'landscape')->download('reporte-ordenes-'.now()->format('Ymd-His').'.pdf');
     }
 
+    public function exportarExcel(Request $request, GeocomApiClient $api)
+    {
+        $filters = $this->filters($request);
+        $apiFilters = $this->apiFilters($filters);
+        $summaryRaw = $api->get('/reportes/resumen', $apiFilters)->json();
+        $summaryPayload = GeocomApiData::value($summaryRaw);
+        $summary = $summaryPayload['resumen'] ?? $summaryPayload;
+        $summary += [
+            'total' => 0,
+            'ordenes_ejecutadas' => 0,
+            'monto_total' => 0,
+            'monto_contabilizado' => 0,
+            'promedio_orden' => 0,
+            'galones_total' => 0,
+            'litros_total' => 0,
+            'km_total' => 0,
+            'precio_promedio_galon' => 0,
+            'cumplimiento_pct' => 0,
+            'cumplidas_a_tiempo' => 0,
+            'completadas_tarde' => 0,
+            'vencidas' => 0,
+            'por_estado' => array_fill_keys(self::STATES, 0),
+        ];
+        $porCombustible = collect($summaryPayload['por_combustible'] ?? [])->map(function ($item) {
+            $galones = (float) ($item['galones_total'] ?? 0);
+
+            return [
+                'tipo_combustible' => $item['tipo_combustible'] ?? 'N/D',
+                'monto_total' => (float) ($item['monto_total'] ?? 0),
+                'galones_total' => $galones,
+                'litros_total' => isset($item['litros_total'])
+                    ? (float) $item['litros_total']
+                    : round($galones * 3.78541, 2),
+                'precio_promedio_galon' => (float) ($item['precio_promedio_galon'] ?? 0),
+            ];
+        })->values()->all();
+        $orders = GeocomApiData::allRecords($api, '/ordenes', [...$apiFilters, 'per_page' => 100]);
+        $orders = $this->normalizePdfOrders($orders);
+
+        $summaryRows = [['Indicador', 'Valor']];
+        foreach ($summary as $key => $value) {
+            if ($key === 'por_estado' && is_array($value)) {
+                foreach ($value as $state => $count) {
+                    $summaryRows[] = ['Órdenes '.str_replace('_', ' ', ucfirst($state)), $count];
+                }
+            } elseif (is_scalar($value) || $value === null) {
+                $summaryRows[] = [ucfirst(str_replace('_', ' ', $key)), $value ?? ''];
+            }
+        }
+
+        $fuelRows = [[
+            'Combustible',
+            'Monto total',
+            'Galones',
+            'Litros',
+            'Precio promedio por galón',
+        ]];
+        foreach ($porCombustible as $fuel) {
+            $fuelRows[] = [
+                $fuel['tipo_combustible'],
+                $fuel['monto_total'],
+                $fuel['galones_total'],
+                $fuel['litros_total'],
+                $fuel['precio_promedio_galon'],
+            ];
+        }
+
+        $orderRows = [[
+            'Orden',
+            'Fecha de asignación',
+            'Estado',
+            'Conductor',
+            'Gasolinera',
+            'Vehículo',
+            'Combustible',
+            'Galones estimados',
+            'Kilómetros estimados',
+            'Monto autorizado',
+            'Estado de conciliación',
+            'Monto real',
+        ]];
+        foreach ($orders as $order) {
+            $details = data_get($order, 'detalles', []);
+            foreach ($details ?: [null] as $detail) {
+                $date = data_get($order, 'fecha_asignacion');
+                $orderRows[] = [
+                    data_get($order, 'numero_orden') ?? data_get($order, 'id', ''),
+                    $date instanceof \DateTimeInterface ? $date->format('Y-m-d H:i:s') : ($date ?? ''),
+                    data_get($order, 'estado', ''),
+                    data_get($order, 'conductor.usuario.name', ''),
+                    data_get($order, 'gasolinera.nombre', ''),
+                    data_get($detail, 'vehiculo.placa') ?: data_get($order, 'vehiculo.placa', ''),
+                    data_get($detail, 'tipo_combustible', ''),
+                    data_get($detail, 'galones_estimados', ''),
+                    data_get($detail, 'km_estimados', ''),
+                    data_get($detail, 'monto', ''),
+                    data_get($detail, 'conciliacion.estado', ''),
+                    data_get($detail, 'conciliacion.monto_real', ''),
+                ];
+            }
+        }
+
+        $tables = [
+            ['Resumen KPI', $summaryRows],
+            ['Consumo por Combustible', $fuelRows],
+            ['Detalle de Órdenes', $orderRows],
+        ];
+        $filename = 'reporte-ordenes-'.now()->format('Y-m-d');
+
+        if (class_exists(\PhpOffice\PhpSpreadsheet\Spreadsheet::class)) {
+            $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+            foreach ($tables as $index => [$title, $rows]) {
+                $sheet = $index === 0 ? $spreadsheet->getActiveSheet() : $spreadsheet->createSheet();
+                $sheet->setTitle($title);
+                $sheet->fromArray($rows, null, 'A1');
+                $sheet->getStyle('A1:'.$sheet->getHighestColumn().'1')->getFont()->setBold(true);
+                for ($column = 1; $column <= count($rows[0]); $column++) {
+                    $letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column);
+                    $sheet->getColumnDimension($letter)->setAutoSize(true);
+                }
+            }
+
+            return response()->streamDownload(
+                static fn () => (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save('php://output'),
+                $filename.'.xlsx',
+                ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+            );
+        }
+
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, "\xEF\xBB\xBF");
+        foreach ($tables as [$title, $rows]) {
+            fputcsv($stream, [$title]);
+            foreach ($rows as $row) {
+                fputcsv($stream, $row);
+            }
+            fputcsv($stream, []);
+        }
+        rewind($stream);
+        $content = stream_get_contents($stream);
+        fclose($stream);
+
+        return response($content, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'.xls"',
+        ]);
+    }
+
     private function normalizePdfOrders(array $orders): array
     {
         $orders = array_map(function ($order) {

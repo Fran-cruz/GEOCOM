@@ -95,4 +95,85 @@ class WebReportesPdfTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
     }
+
+    public function test_report_excel_is_downloaded_as_an_attachment(): void
+    {
+        $this->fakeGeocomApi();
+        $this->signInToPortal('supervisor');
+
+        $response = $this->get('/reportes/exportar-excel');
+
+        $response->assertOk();
+        $this->assertStringContainsString('attachment;', $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_report_excel_forwards_all_active_filters_to_the_api(): void
+    {
+        $this->fakeGeocomApi();
+        $this->signInToPortal('supervisor');
+
+        $this->get('/reportes/exportar-excel?estado=completada&vehiculo_id=8&conductor_id=12&gasolinera_id=5&desde=2026-12-01&hasta=2026-12-10')
+            ->assertOk();
+
+        $expectedFilters = [
+            'estado' => 'completada',
+            'vehiculo_id' => '8',
+            'conductor_id' => '12',
+            'gasolinera_id' => '5',
+            'desde' => '2026-12-01',
+            'hasta' => '2026-12-10',
+        ];
+        Http::assertSent(function (Request $request) use ($expectedFilters) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes')
+                && array_diff_assoc($expectedFilters, $query) === [];
+        });
+        Http::assertSent(function (Request $request) use ($expectedFilters) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/reportes/resumen')
+                && array_diff_assoc($expectedFilters, $query) === [];
+        });
+    }
+
+    public function test_report_excel_handles_optional_railway_summary_and_order_fields(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => match ($path) {
+            'reportes/resumen' => Http::response([
+                'resumen' => ['total' => 1],
+                'por_combustible' => [[
+                    'tipo_combustible' => 'diesel',
+                    'galones_total' => 2,
+                    'monto_total' => 100,
+                ]],
+            ]),
+            'ordenes' => Http::response([
+                'data' => [[
+                    'id' => 42,
+                    'numero_orden' => 'ORD-42',
+                    'estado' => 'completada',
+                    'fecha_asignacion' => '2026-12-01T10:00:00',
+                    'detalles' => [[
+                        'id' => 84,
+                        'tipo_combustible' => 'diesel',
+                        'monto' => 100,
+                    ]],
+                ]],
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => 100,
+                'total' => 1,
+            ]),
+            default => null,
+        });
+        $this->signInToPortal('supervisor');
+
+        $response = $this->get('/reportes/exportar-excel');
+
+        $response->assertOk();
+        $this->assertStringContainsString('attachment;', $response->headers->get('Content-Disposition'));
+    }
 }

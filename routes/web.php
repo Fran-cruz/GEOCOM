@@ -35,6 +35,8 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
     Route::get('/reportes', [ReporteWebController::class, 'index'])->name('web.reportes.index');
     Route::get('/reportes/exportar-pdf', [ReporteWebController::class, 'exportarPdf'])
         ->name('web.reportes.pdf');
+    Route::get('/reportes/exportar-excel', [ReporteWebController::class, 'exportarExcel'])
+        ->name('web.reportes.excel');
     Route::any('/cierre-contable/{path?}', fn () => redirect('/dashboard'))
         ->where('path', '.*')
         ->name('web.cierre-contable.index');

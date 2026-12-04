@@ -197,16 +197,17 @@ const fuelSummaries = computed(() => {
     });
 });
 
-const exportPdfUrl = computed(() => {
+const exportUrl = (endpoint) => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
         if (value !== '' && value !== null && value !== undefined) params.set(key, value);
     });
     const query = params.toString();
-    const endpoint = props.export_pdf_url.split('?')[0] || '/reportes/exportar-pdf';
 
     return query ? `${endpoint}?${query}` : endpoint;
-});
+};
+const exportPdfUrl = computed(() => exportUrl(props.export_pdf_url.split('?')[0] || '/reportes/exportar-pdf'));
+const exportExcelUrl = computed(() => exportUrl('/reportes/exportar-excel'));
 
 const requestFilters = () => {
     const params = Object.fromEntries(
@@ -293,24 +294,32 @@ function orderDestination(order) {
                 <div>
                     <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Reportes operativos</h1>
                 </div>
-                <a
-                    :href="exportPdfUrl"
-                    target="_blank"
-                    rel="noopener"
-                    class="inline-flex w-fit items-center gap-2 rounded-xl bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#342052] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40 focus-visible:ring-offset-2"
-                >
-                    <svg viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
-                        <path d="M10 3v9m0 0 3-3m-3 3L7 9m-3 5v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
-                    </svg>
-                    Exportar PDF
-                </a>
+                <div class="flex flex-wrap gap-2">
+                    <a
+                        :href="exportPdfUrl"
+                        target="_blank"
+                        rel="noopener"
+                        class="inline-flex w-fit items-center gap-2 rounded-xl bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#342052] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40 focus-visible:ring-offset-2"
+                    >
+                        <svg viewBox="0 0 20 20" fill="none" class="h-4 w-4" aria-hidden="true">
+                            <path d="M10 3v9m0 0 3-3m-3 3L7 9m-3 5v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
+                        </svg>
+                        Exportar PDF
+                    </a>
+                    <a
+                        :href="exportExcelUrl"
+                        class="inline-flex w-fit items-center gap-2 rounded-xl border border-[#6042A6] px-4 py-2.5 text-sm font-semibold text-[#6042A6] shadow-sm transition hover:bg-[#EEE7FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40 focus-visible:ring-offset-2"
+                    >
+                        Exportar Excel
+                    </a>
+                </div>
             </header>
 
             <section class="rounded-2xl border border-[#E5E0EB]/80 bg-white p-5 shadow-sm sm:p-6">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <h2 class="text-base font-bold tracking-tight text-slate-900">Filtros analíticos</h2>
-                        <p class="mt-1 text-xs text-slate-500">Los resultados y el PDF se actualizan con los mismos filtros.</p>
+                        <p class="mt-1 text-xs text-slate-500">Los resultados y las exportaciones se actualizan con los mismos filtros.</p>
                     </div>
                     <button
                         type="button"
@@ -582,14 +591,22 @@ function orderDestination(order) {
                         <h2 class="mt-1 text-base font-bold tracking-tight text-slate-900">Órdenes del reporte</h2>
                         <p class="mt-1 text-xs text-slate-500">Órdenes que coinciden con los filtros aplicados.</p>
                     </div>
-                    <a
-                        :href="exportPdfUrl"
-                        target="_blank"
-                        rel="noopener"
-                        class="rounded-lg border border-[#E5E0EB] px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
-                    >
-                        Descargar detalle PDF
-                    </a>
+                    <div class="flex flex-wrap gap-2">
+                        <a
+                            :href="exportPdfUrl"
+                            target="_blank"
+                            rel="noopener"
+                            class="rounded-lg border border-[#E5E0EB] px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
+                        >
+                            Descargar detalle PDF
+                        </a>
+                        <a
+                            :href="exportExcelUrl"
+                            class="rounded-lg border border-[#E5E0EB] px-3 py-2 text-xs font-semibold text-[#6042A6] transition hover:bg-[#EEE7FA]"
+                        >
+                            Exportar Excel
+                        </a>
+                    </div>
                 </div>
 
                 <div v-if="ordenes.data.length === 0" class="px-6 py-10 text-center text-sm text-slate-500">
