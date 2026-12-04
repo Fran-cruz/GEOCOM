@@ -76,21 +76,22 @@ class ConductorController extends Controller
         ], ReglasEntrada::MENSAJES);
 
         DB::transaction(function () use ($conductor, $datos) {
+            $usuario = User::lockForUpdate()->findOrFail($conductor->usuario_id);
+
             if (filled($datos['contrasena'] ?? null)) {
-                $conductor->usuario->password = $datos['contrasena'];
-                $conductor->usuario->save();
-                $conductor->usuario->tokens()->delete();
+                $usuario->update(['password' => $datos['contrasena']]);
+                $usuario->tokens()->delete();
             }
 
             // array_filter descarta los null, así solo se actualiza lo que se envió
-            $conductor->usuario->update(array_filter([
+            $usuario->update(array_filter([
                 'name'  => $datos['nombre'] ?? null,
                 'email' => $datos['correo'] ?? null,
             ]));
             $conductor->update(Arr::only($datos, ['telefono', 'cargo', 'activo']));
 
             if (array_key_exists('activo', $datos) && ! $conductor->activo) {
-                $conductor->usuario->tokens()->delete();
+                $usuario->tokens()->delete();
             }
         });
 
@@ -102,8 +103,9 @@ class ConductorController extends Controller
     {
         DB::transaction(function () use ($id) {
             $conductor = Conductor::findOrFail($id);
+            $usuario = User::lockForUpdate()->findOrFail($conductor->usuario_id);
             $conductor->update(['activo' => false]);
-            $conductor->usuario->tokens()->delete();
+            $usuario->tokens()->delete();
         });
 
         return response()->noContent();

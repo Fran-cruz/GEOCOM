@@ -32,46 +32,49 @@ class AuthController extends Controller
             ? $coincidencias->first()
             : $coincidencias->firstWhere('email', $datos['correo']);
 
-        // Hash ficticio de bcrypt con el coste de producción predeterminado.
-        $hash = $usuario?->password ?? '$2y$12$HGCC2eLMVFnYbNlN3Mhzj.PJ6SKV1aMz28kvLDVZhBxDh7vs5arAS';
-        $contrasenaValida = Hash::check($datos['contrasena'], $hash);
+        if (! $usuario) {
+            // Ejecuta bcrypt sin depender del algoritmo configurado para las cuentas reales.
+            password_verify($datos['contrasena'], '$2y$12$HGCC2eLMVFnYbNlN3Mhzj.PJ6SKV1aMz28kvLDVZhBxDh7vs5arAS');
 
-        if (! $usuario || ! $contrasenaValida) {
             return response()->json(['mensaje' => 'Correo o contraseña incorrectos.'], 401);
         }
 
-        // Debe tener un rol activo; si es conductor, su ficha también debe estar activa
-        $rol = $usuario->roles()->wherePivot('activo', true)->first();
-        if (! $rol || ($rol->nombre === 'conductor' && ! $usuario->conductor?->activo)) {
-            return response()->json(['mensaje' => 'Tu cuenta está desactivada o no tiene un rol asignado.'], 403);
+        if (! Hash::check($datos['contrasena'], $usuario->password)) {
+            return response()->json(['mensaje' => 'Correo o contraseña incorrectos.'], 401);
         }
 
-        $token = DB::transaction(function () use ($usuario, $datos) {
-            $usuario = User::lockForUpdate()->findOrFail($usuario->id);
+        return DB::transaction(function () use ($usuario, $datos) {
+            $actual = User::lockForUpdate()->find($usuario->id);
+            if (! $actual || $actual->password !== $usuario->password || $actual->email !== $usuario->email) {
+                return response()->json(['mensaje' => 'Correo o contraseña incorrectos.'], 401);
+            }
 
-            $token = $usuario->createToken(
+            $rol = $actual->roles()->wherePivot('activo', true)->first();
+            if (! $rol || ($rol->nombre === 'conductor' && ! $actual->conductor?->activo)) {
+                return response()->json(['mensaje' => 'Tu cuenta está desactivada o no tiene un rol asignado.'], 403);
+            }
+
+            $token = $actual->createToken(
                 $datos['nombre_dispositivo'] ?? 'app-movil',
                 ['mobile'],
                 now()->addMinutes(config('sanctum.expiration'))
             );
 
-            $conservar = $usuario->tokens()->latest('id')->limit(3)->pluck('id');
-            $usuario->tokens()->whereNotIn('id', $conservar)->delete();
+            $conservar = $actual->tokens()->latest('id')->limit(3)->pluck('id');
+            $actual->tokens()->whereNotIn('id', $conservar)->delete();
 
-            return $token->plainTextToken;
+            return response()->json([
+                'token' => $token->plainTextToken,
+                'token_type' => 'Bearer',
+                'expira' => true,
+                'usuario' => [
+                    'id' => $actual->id,
+                    'nombre' => $actual->name,
+                    'correo' => $actual->email,
+                    'rol' => $rol->nombre,
+                ],
+            ]);
         });
-
-        return response()->json([
-            'token'   => $token,
-            'token_type' => 'Bearer',
-            'expira' => true,
-            'usuario' => [
-                'id'     => $usuario->id,
-                'nombre' => $usuario->name,
-                'correo' => $usuario->email,
-                'rol'    => $rol->nombre, // admin, contabilidad o conductor
-            ],
-        ]);
     }
 
     // Reautenticación para acciones sensibles desde la app móvil.
@@ -171,11 +174,17 @@ class AuthController extends Controller
             ]);
         }
 
-        $usuario->password = $datos['contrasena'];
-        $usuario->save();
+        DB::transaction(function () use ($usuario, $datos) {
+            $actual = User::lockForUpdate()->findOrFail($usuario->id);
+            if ($actual->password !== $usuario->password) {
+                throw ValidationException::withMessages([
+                    'contrasena_actual' => ['La contraseña actual es incorrecta.'],
+                ]);
+            }
 
-        $tokenActual = $usuario->currentAccessToken();
-        $usuario->tokens()->where('id', '!=', $tokenActual->id)->delete();
+            $actual->update(['password' => $datos['contrasena']]);
+            $actual->tokens()->where('id', '!=', $usuario->currentAccessToken()->id)->delete();
+        });
 
         return response()->json(['mensaje' => 'Contraseña actualizada.']);
     }
