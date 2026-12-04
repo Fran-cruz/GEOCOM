@@ -59,7 +59,7 @@ class SolicitudController extends Controller
             'es_foranea'            => 'sometimes|boolean',
         ], ReglasEntrada::MENSAJES);
 
-        $solicitud->update([
+        $actualizada = Solicitud::whereKey($solicitud->id)->where('estado', 'pendiente')->update([
             'tipo_destino'          => $datos['tipo_destino'],
             'vehiculo_id'           => in_array($datos['tipo_destino'], ['vehiculo', 'ambos'], true)
                 ? ($datos['vehiculo_id'] ?? null)
@@ -70,6 +70,8 @@ class SolicitudController extends Controller
             'descripcion_actividad' => $datos['descripcion_actividad'],
             'es_foranea'            => $datos['es_foranea'] ?? $solicitud->es_foranea,
         ]);
+
+        abort_unless($actualizada, 422, 'Solo se pueden editar solicitudes pendientes.');
 
         return response()->json($solicitud->fresh('vehiculo'));
     }
@@ -85,9 +87,11 @@ class SolicitudController extends Controller
             'Solo se pueden rechazar solicitudes pendientes.'
         );
 
-        $solicitud->update(['estado' => 'rechazada']);
+        $actualizada = Solicitud::whereKey($solicitud->id)->where('estado', 'pendiente')
+            ->update(['estado' => 'rechazada']);
+        abort_unless($actualizada, 422, 'Solo se pueden rechazar solicitudes pendientes.');
 
-        return response()->json($solicitud->load('conductor.usuario:id,name', 'vehiculo'));
+        return response()->json($solicitud->fresh(['conductor.usuario:id,name', 'vehiculo']));
     }
 
     public function show(Request $request, string $id)
