@@ -24,7 +24,10 @@ class AuthController extends Controller
             'nombre_dispositivo' => 'nullable|string|max:100', // para identificar el token
         ]);
 
-        $coincidencias = User::whereRaw('LOWER(email) = ?', [$datos['correo']])->limit(2)->get();
+        $coincidencias = User::whereRaw('LOWER(email) = ?', [$datos['correo']])
+            ->orderByRaw('CASE WHEN email = ? THEN 0 ELSE 1 END', [$datos['correo']])
+            ->limit(2)
+            ->get();
         $usuario = $coincidencias->count() === 1
             ? $coincidencias->first()
             : $coincidencias->firstWhere('email', $datos['correo']);

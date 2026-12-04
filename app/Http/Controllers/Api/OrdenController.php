@@ -332,11 +332,11 @@ class OrdenController extends Controller
                 abort_unless($orden->conductor_id === $conductor->id, 403);                // debe ser suya
                 abort_unless(in_array($orden->estado, ['abierta', 'abierta_tarde'], true), 422, 'La orden no está abierta o ya venció.');
 
-                if ($orden->estado === 'abierta_tarde' && ! $orden->justificacion && empty($datos['justificacion'])) {
+                if ($orden->estado === 'abierta_tarde' && blank($orden->justificacion) && blank($datos['justificacion'] ?? null)) {
                     abort(422, 'La justificación es obligatoria para una orden abierta tarde.');
                 }
 
-                if ($orden->estado === 'abierta_tarde' && $orden->justificacion === null) {
+                if ($orden->estado === 'abierta_tarde' && blank($orden->justificacion)) {
                     $orden->update(['justificacion' => $datos['justificacion']]);
                 }
 
