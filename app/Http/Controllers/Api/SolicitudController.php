@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Solicitud;
 use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SolicitudController extends Controller
 {
@@ -59,21 +60,24 @@ class SolicitudController extends Controller
             'es_foranea'            => 'sometimes|boolean',
         ], ReglasEntrada::MENSAJES);
 
-        $actualizada = Solicitud::whereKey($solicitud->id)->where('estado', 'pendiente')->update([
-            'tipo_destino'          => $datos['tipo_destino'],
-            'vehiculo_id'           => in_array($datos['tipo_destino'], ['vehiculo', 'ambos'], true)
-                ? ($datos['vehiculo_id'] ?? null)
-                : null,
-            'descripcion_mgp'       => in_array($datos['tipo_destino'], ['mgp', 'ambos'], true)
-                ? ($datos['descripcion_mgp'] ?? null)
-                : null,
-            'descripcion_actividad' => $datos['descripcion_actividad'],
-            'es_foranea'            => $datos['es_foranea'] ?? $solicitud->es_foranea,
-        ]);
+        return DB::transaction(function () use ($solicitud, $datos) {
+            $actual = Solicitud::lockForUpdate()->findOrFail($solicitud->id);
+            abort_unless($actual->estado === 'pendiente', 422, 'Solo se pueden editar solicitudes pendientes.');
 
-        abort_unless($actualizada, 422, 'Solo se pueden editar solicitudes pendientes.');
+            $actual->update([
+                'tipo_destino'          => $datos['tipo_destino'],
+                'vehiculo_id'           => in_array($datos['tipo_destino'], ['vehiculo', 'ambos'], true)
+                    ? ($datos['vehiculo_id'] ?? null)
+                    : null,
+                'descripcion_mgp'       => in_array($datos['tipo_destino'], ['mgp', 'ambos'], true)
+                    ? ($datos['descripcion_mgp'] ?? null)
+                    : null,
+                'descripcion_actividad' => $datos['descripcion_actividad'],
+                'es_foranea'            => $datos['es_foranea'] ?? $actual->es_foranea,
+            ]);
 
-        return response()->json($solicitud->fresh('vehiculo'));
+            return response()->json($actual->fresh('vehiculo'));
+        });
     }
 
     // El admin rechaza una solicitud pendiente. No se genera orden.
