@@ -50,8 +50,6 @@ class OrdenController extends Controller
             'horas_vigencia'             => 'required|integer|between:1,3',
             'detalles'                   => 'required|array|min:1|max:2', // máx. una línea de vehículo y una de MGP
             'detalles.*.tipo_destino'    => 'required|in:vehiculo,mgp',
-            'detalles.*.vehiculo_id'     => 'required_if:detalles.*.tipo_destino,vehiculo|nullable|exists:vehiculos,id',
-            'detalles.*.descripcion_mgp' => 'required_if:detalles.*.tipo_destino,mgp|nullable|string|max:150',
             'detalles.*.monto'           => 'required|numeric|min:0.01|max:99999999.99',
         ]);
 
@@ -60,6 +58,22 @@ class OrdenController extends Controller
 
         // Transacción: orden + líneas + cambio de estado de la solicitud, o nada
         $orden = DB::transaction(function () use ($datos, $solicitud, $request) {
+            $esperados = $solicitud->tipo_destino === 'ambos'
+                ? ['mgp', 'vehiculo']
+                : [$solicitud->tipo_destino];
+            $tipos = array_column($datos['detalles'], 'tipo_destino');
+            sort($tipos);
+            if ($tipos !== $esperados) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'detalles' => ['Las líneas deben corresponder al tipo de solicitud.'],
+                ]);
+            }
+
+            $vehiculoSolicitado = in_array('vehiculo', $esperados, true)
+                ? Vehiculo::where('activo', true)->find($solicitud->vehiculo_id)
+                : null;
+            abort_if(in_array('vehiculo', $esperados, true) && ! $vehiculoSolicitado, 422, 'El vehículo solicitado no está activo.');
+
             $ahora = now();
 
             $gasolinera = $solicitud->es_foranea
@@ -90,7 +104,7 @@ class OrdenController extends Controller
             ]);
 
             foreach ($datos['detalles'] as $linea) {
-                $vehiculo = ($linea['vehiculo_id'] ?? null) ? Vehiculo::find($linea['vehiculo_id']) : null;
+                $vehiculo = $linea['tipo_destino'] === 'vehiculo' ? $vehiculoSolicitado : null;
 
                 // Vehículo: el combustible que tiene registrado (diésel por defecto). MGP: gasolina.
                 $tipo = $linea['tipo_destino'] === 'vehiculo'
@@ -106,8 +120,8 @@ class OrdenController extends Controller
 
                 $orden->detalles()->create([
                     'tipo_destino'     => $linea['tipo_destino'],
-                    'vehiculo_id'      => $linea['vehiculo_id'] ?? null,
-                    'descripcion_mgp'  => $linea['descripcion_mgp'] ?? null,
+                    'vehiculo_id'      => $vehiculo?->id,
+                    'descripcion_mgp'  => $linea['tipo_destino'] === 'mgp' ? $solicitud->descripcion_mgp : null,
                     'tipo_combustible' => $tipo,
                     'monto'            => $linea['monto'],
                 ] + array_intersect_key($estimacion, array_flip([
