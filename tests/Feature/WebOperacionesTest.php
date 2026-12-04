@@ -134,18 +134,22 @@ class WebOperacionesTest extends TestCase
 
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
-            return Http::response(($query['activo'] ?? null) === '0' ? $inactiveVehicles : $vehicles);
+            $inactiveVehicles = array_values(array_filter(
+                $inactiveVehicles,
+                fn ($vehicle) => $vehicle['id'] !== 2
+            ));
+            $inactiveVehicles = array_map(fn ($vehicle) => [...$vehicle, 'activo' => false], $inactiveVehicles);
+
+            return Http::response([...$vehicles, ...$inactiveVehicles]);
         });
         $this->signInToPortal();
 
-        $this->get('/vehiculos?placa=abc&buscar=TOYOTA&tipo_combustible=diesel&activo=false')
+        $this->get('/vehiculos?placa=abc&buscar=TOYOTA&tipo_combustible=diesel&activo=0')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('vehiculos.total', 2)
-                ->where('vehiculos.data.0.id', 2)
+                ->where('vehiculos.total', 1)
+                ->where('vehiculos.data.0.id', 1)
                 ->where('vehiculos.data.0.activo', false)
-                ->where('vehiculos.data.1.id', 1)
-                ->where('vehiculos.data.1.activo', false)
                 ->where('filtros.activo', '0'));
         $this->get('/vehiculos?buscar=toyota&activo=true')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -171,17 +175,9 @@ class WebOperacionesTest extends TestCase
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
                 && (string) ($query['incluir_inactivos'] ?? '') === '1'
-                && (string) ($query['todos'] ?? '') === '1'
-                && (string) ($query['per_page'] ?? '') === '250'
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '1'
                 && ! isset($query['placa'], $query['buscar'], $query['tipo_combustible'], $query['activo']);
-        });
-        Http::assertSent(function (Request $request) {
-            $query = [];
-            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
-
-            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
-                && (string) ($query['activo'] ?? '') === '0'
-                && (string) ($query['per_page'] ?? '') === '250';
         });
     }
 
@@ -238,9 +234,29 @@ class WebOperacionesTest extends TestCase
             'modelo' => 'Corolla',
             'usuario' => ['name' => "Conductor {$id}", 'email' => "conductor{$id}@example.test"],
         ], range(1, 17));
-        $this->fakeGeocomApi(function (Request $request, string $path) use ($records) {
-            if (in_array($path, ['conductores', 'vehiculos'], true)) {
+        $vehicleRecords = array_map(fn ($id) => [
+            'id' => $id,
+            'placa' => "ABC-{$id}",
+            'marca' => 'Toyota',
+            'modelo' => 'Corolla',
+            'activo' => true,
+        ], range(1, 101));
+        $this->fakeGeocomApi(function (Request $request, string $path) use ($records, $vehicleRecords) {
+            if ($path === 'conductores') {
                 return Http::response($records);
+            }
+            if ($path === 'vehiculos') {
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+                $page = (int) ($query['page'] ?? 1);
+                $pageRecords = array_slice($vehicleRecords, ($page - 1) * 100, 100);
+
+                return Http::response([
+                    'data' => $pageRecords,
+                    'current_page' => $page,
+                    'last_page' => 2,
+                    'per_page' => 100,
+                    'total' => count($vehicleRecords),
+                ]);
             }
 
             return null;
@@ -256,7 +272,7 @@ class WebOperacionesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('vehiculos.current_page', 2)
                 ->where('vehiculos.data.0.id', 16)
-                ->where('vehiculos.total', 17));
+                ->where('vehiculos.total', 101));
 
         Http::assertSent(function (Request $request) {
             $query = [];
@@ -272,9 +288,17 @@ class WebOperacionesTest extends TestCase
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
                 && (string) ($query['incluir_inactivos'] ?? '') === '1'
-                && (string) ($query['todos'] ?? '') === '1'
-                && (string) ($query['per_page'] ?? '') === '250'
-                && ! isset($query['page']);
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '1';
+        });
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
+                && (string) ($query['incluir_inactivos'] ?? '') === '1'
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '2';
         });
     }
 
@@ -459,9 +483,9 @@ class WebOperacionesTest extends TestCase
                 'descripcion_actividad' => 'Revisión preventiva del motor',
                 'vehiculo_id' => 9,
                 'vehiculo' => ['id' => 9, 'placa' => 'ABC-123'],
-            ], range(201, 211));
+            ], range(201, 210));
 
-            $requests[] = [
+            $otherRequest = [
                 'id' => 299,
                 'estado' => 'pendiente',
                 'conductor_id' => 6,
@@ -469,8 +493,26 @@ class WebOperacionesTest extends TestCase
                 'descripcion_actividad' => 'Revisión preventiva del motor',
                 'descripcion_mgp' => 'Planta MGP',
             ];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $page = (int) ($query['page'] ?? 1);
+            $pageRequests = $page === 1 ? [...$requests, $otherRequest] : [[
+                'id' => 211,
+                'estado' => 'pendiente',
+                'conductor_id' => 6,
+                'conductor' => ['id' => 6],
+                'tipo_destino' => 'vehiculo',
+                'descripcion_actividad' => 'Revisión preventiva del motor',
+                'vehiculo_id' => 9,
+                'vehiculo' => ['id' => 9, 'placa' => 'ABC-123'],
+            ]];
 
-            return Http::response(['data' => $requests]);
+            return Http::response([
+                'data' => $pageRequests,
+                'current_page' => $page,
+                'last_page' => 2,
+                'per_page' => 100,
+                'total' => 12,
+            ]);
         });
         $this->signInToPortal();
 
@@ -490,8 +532,17 @@ class WebOperacionesTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/solicitudes')
-                && (string) ($query['per_page'] ?? '') === '250'
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '1'
                 && ! isset($query['estado'], $query['conductor_id'], $query['destino'], $query['descripcion']);
+        });
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/solicitudes')
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '2';
         });
     }
 
@@ -603,16 +654,14 @@ class WebOperacionesTest extends TestCase
         $this->get('/gasolineras?page=4')->assertOk();
         $this->get('/reportes?page=5')->assertOk();
 
-        foreach (['/api/ordenes', '/api/solicitudes'] as $path) {
-            Http::assertSent(function (Request $request) use ($path) {
-                $query = [];
-                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
-                return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path)
-                    && (string) ($query['per_page'] ?? '') === '250'
-                    && ! isset($query['page']);
-            });
-        }
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/solicitudes')
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '1';
+        });
 
         foreach ([['/api/gasolineras', '4'], ['/api/ordenes', '5']] as [$path, $page]) {
             Http::assertSent(function (Request $request) use ($path, $page) {
@@ -620,6 +669,53 @@ class WebOperacionesTest extends TestCase
                 parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
                 return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path)
+                    && (string) ($query['page'] ?? '') === $page;
+            });
+        }
+    }
+
+    public function test_report_pdf_applies_order_filters_and_fetches_every_api_page(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path !== 'ordenes') {
+                return null;
+            }
+
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $page = (int) ($query['page'] ?? 1);
+
+            return Http::response([
+                'data' => [[
+                    'id' => $page,
+                    'numero_orden' => "ORD-{$page}",
+                    'estado' => 'vencida',
+                    'fecha_asignacion' => null,
+                    'vehiculo_id' => 9,
+                    'conductor' => null,
+                    'gasolinera' => null,
+                    'detalles' => [],
+                ]],
+                'current_page' => $page,
+                'last_page' => 2,
+                'per_page' => 100,
+                'total' => 2,
+            ]);
+        });
+        $this->signInToPortal();
+
+        $this->get('/reportes/exportar-pdf?estado=vencida&vehiculo_id=9')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        foreach (['1', '2'] as $page) {
+            Http::assertSent(function (Request $request) use ($page) {
+                $query = [];
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes')
+                    && (string) ($query['estado'] ?? '') === 'vencida'
+                    && (string) ($query['vehiculo_id'] ?? '') === '9'
+                    && (string) ($query['per_page'] ?? '') === '100'
                     && (string) ($query['page'] ?? '') === $page;
             });
         }

@@ -26,43 +26,11 @@ class VehiculoWebController extends Controller
             '0', 'false' => '0',
             default => '',
         };
-        $vehicles = GeocomApiData::list($api->get('/vehiculos', [
-            'incluir_inactivos' => 1,
-            'todos' => 1,
-            'per_page' => 250,
-        ])->json());
-
+        $vehicleQuery = ['per_page' => 100];
         if (in_array($filters['activo'], ['', '0'], true)) {
-            $inactiveVehicles = GeocomApiData::list($api->get('/vehiculos', [
-                'activo' => 0,
-                'per_page' => 250,
-            ])->json());
-            $vehiclesById = [];
-            $vehiclesWithoutId = [];
-
-            foreach ($vehicles as $vehicle) {
-                if (isset($vehicle['id'])) {
-                    $vehiclesById[(string) $vehicle['id']] = $vehicle;
-                } else {
-                    $vehiclesWithoutId[] = $vehicle;
-                }
-            }
-
-            foreach ($inactiveVehicles as $vehicle) {
-                if (! array_key_exists('activo', $vehicle)) {
-                    $vehicle['activo'] = false;
-                }
-
-                if (isset($vehicle['id'])) {
-                    $id = (string) $vehicle['id'];
-                    $vehiclesById[$id] = array_replace($vehiclesById[$id] ?? [], $vehicle);
-                } else {
-                    $vehiclesWithoutId[] = $vehicle;
-                }
-            }
-
-            $vehicles = [...array_values($vehiclesById), ...$vehiclesWithoutId];
+            $vehicleQuery['incluir_inactivos'] = 1;
         }
+        $vehicles = GeocomApiData::allRecords($api, '/vehiculos', $vehicleQuery);
 
         $plateFilter = Str::lower(trim((string) ($filters['placa'] ?? '')));
         $searchFilter = Str::lower(trim((string) ($filters['buscar'] ?? '')));

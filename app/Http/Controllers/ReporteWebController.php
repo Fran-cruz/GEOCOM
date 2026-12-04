@@ -77,13 +77,26 @@ class ReporteWebController extends Controller
             'vencidas' => 0,
             'por_estado' => array_fill_keys(self::STATES, 0),
         ];
-        $fuel = GeocomApiData::records($summaryPayload['por_combustible'] ?? []);
-        $ordersPayload = $api->get('/ordenes', [...$apiFilters, 'per_page' => 100])->json();
+        $porCombustible = collect($summaryPayload['por_combustible'] ?? [])->map(function ($item) {
+            $galones = (float) ($item['galones_total'] ?? 0);
+
+            return [
+                'tipo_combustible' => $item['tipo_combustible'] ?? 'N/D',
+                'monto_total' => (float) ($item['monto_total'] ?? 0),
+                'galones_total' => $galones,
+                'litros_total' => isset($item['litros_total'])
+                    ? (float) $item['litros_total']
+                    : round($galones * 3.78541, 2),
+                'precio_promedio_galon' => (float) ($item['precio_promedio_galon'] ?? 0),
+            ];
+        })->values()->all();
+        $filtrosOrdenes = [...$apiFilters, 'per_page' => 100];
+        $orders = GeocomApiData::allRecords($api, '/ordenes', $filtrosOrdenes);
 
         return Pdf::loadView('pdf.reporte-ordenes', [
             'resumen' => $summary,
-            'por_combustible' => $fuel,
-            'ordenes' => GeocomApiData::objects(GeocomApiData::records($ordersPayload)),
+            'por_combustible' => $porCombustible,
+            'ordenes' => GeocomApiData::objects($orders),
             'generadoEn' => now()->format('d/m/Y H:i'),
             'usuario' => $request->user(),
             'filtrosAplicados' => array_filter([
@@ -113,7 +126,7 @@ class ReporteWebController extends Controller
     {
         return array_filter($filters, fn ($key) => in_array(
             $key,
-            ['desde', 'hasta', 'conductor_id', 'gasolinera_id'],
+            ['desde', 'hasta', 'estado', 'vehiculo_id', 'conductor_id', 'gasolinera_id'],
             true
         ), ARRAY_FILTER_USE_KEY);
     }

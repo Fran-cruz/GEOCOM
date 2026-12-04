@@ -21,7 +21,7 @@ class SolicitudWebController extends Controller
             'buscar' => ['nullable', 'string', 'max:255'],
             'actividad' => ['nullable', 'string', 'max:255'],
         ]);
-        $solicitudes = GeocomApiData::list($api->get('/solicitudes', ['per_page' => 250])->json());
+        $solicitudes = GeocomApiData::allRecords($api, '/solicitudes', ['per_page' => 100]);
         $solicitudes = array_values(array_filter($solicitudes, function ($solicitud) use ($filters) {
             if (isset($filters['estado'])
                 && Str::lower((string) ($solicitud['estado'] ?? '')) !== $filters['estado']) {

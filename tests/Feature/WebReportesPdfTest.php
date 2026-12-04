@@ -47,4 +47,24 @@ class WebReportesPdfTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
     }
+
+    public function test_report_pdf_calculates_liters_when_the_api_omits_them(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'reportes/resumen'
+            ? Http::response([
+                'resumen' => [],
+                'por_combustible' => [[
+                    'tipo_combustible' => 'diesel',
+                    'monto_total' => 100,
+                    'galones_total' => 2,
+                    'precio_promedio_galon' => 50,
+                ]],
+            ])
+            : null);
+        $this->signInToPortal('supervisor');
+
+        $this->get('/reportes/exportar-pdf')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    }
 }
