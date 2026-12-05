@@ -10,7 +10,7 @@ use App\Models\Orden;
 use App\Services\ReporteExcel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ReporteController extends Controller
 {
@@ -76,7 +76,7 @@ class ReporteController extends Controller
             default => $this->armarResumen($request, true),
         };
 
-        $libro = $excel->generar($tipo, $datos, $request->only(['desde', 'hasta', 'conductor_id', 'gasolinera_id']));
+        $export = $excel->generar($tipo, $datos, $request->only(['desde', 'hasta', 'conductor_id', 'gasolinera_id']));
 
         $nombre = sprintf(
             'reporte_%s_%s_%s.xlsx',
@@ -85,12 +85,7 @@ class ReporteController extends Controller
             $request->filled('hasta') ? Carbon::parse($request->input('hasta'))->toDateString() : Carbon::today()->toDateString()
         );
 
-        return response()->streamDownload(function () use ($libro) {
-            (new Xlsx($libro))->save('php://output');
-            $libro->disconnectWorksheets();
-        }, $nombre, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ]);
+        return Excel::download($export, $nombre);
     }
 
     // Reporte completo de un conductor.

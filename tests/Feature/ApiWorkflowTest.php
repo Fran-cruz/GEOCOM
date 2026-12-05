@@ -185,6 +185,20 @@ class ApiWorkflowTest extends TestCase
         $this->getJson("/api/evidencias/{$evidencia->id}")->assertOk();
     }
 
+    public function test_api_report_export_downloads_xlsx_via_excel_export(): void
+    {
+        Sanctum::actingAs($this->userWithRole('admin'));
+
+        $response = $this->get('/api/reportes/exportar?tipo=resumen');
+        $response
+            ->assertOk()
+            ->assertHeader(
+                'Content-Type',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            );
+        $this->assertStringContainsString('.xlsx', $response->headers->get('Content-Disposition'));
+    }
+
     public function test_api_admin_catalog_crud_and_write_permissions(): void
     {
         Sanctum::actingAs($this->userWithRole('admin'));
