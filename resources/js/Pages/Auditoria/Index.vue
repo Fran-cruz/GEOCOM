@@ -53,7 +53,6 @@ const displayValue = (value) => {
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#6042A6]">Trazabilidad</p>
                     <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#24212D]">Auditoría de Órdenes</h1>
-                    <p class="mt-1 text-sm text-[#706A7A]">Historial de cambios administrativos en órdenes.</p>
                 </div>
                 <form class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row" @submit.prevent="searchAudits">
                     <label class="sr-only" for="buscar-auditoria">Buscar por número de orden o administrador</label>
