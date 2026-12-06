@@ -52,6 +52,7 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
         Route::post('/solicitudes/{id}/rechazar', [SolicitudWebController::class, 'rechazar'])
             ->name('web.solicitudes.rechazar');
         Route::post('/ordenes', [OrdenWebController::class, 'store'])->name('web.ordenes.store');
+        Route::put('/ordenes/{id}', [OrdenWebController::class, 'update'])->name('web.ordenes.update');
         Route::post('/ordenes/estimar', [OrdenWebController::class, 'estimar'])->name('web.ordenes.estimar');
         Route::post('/ordenes/{id}/rehabilitar', [OrdenWebController::class, 'rehabilitar'])
             ->name('web.ordenes.rehabilitar');

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -12,6 +13,7 @@ use Tests\TestCase;
 class WebOperacionesTest extends TestCase
 {
     use FakesGeocomApi;
+    use RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -77,6 +79,101 @@ class WebOperacionesTest extends TestCase
             && str_ends_with($request->url(), '/api/ordenes')
             && $request['ciudad'] === 'san_pedro_sula'
             && ! array_key_exists('return_to', $request->data()));
+    }
+
+    public function test_pending_order_edits_are_saved_locally_and_audited_for_show(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path === 'ordenes/42') {
+                return Http::response(['data' => [
+                    'id' => 42,
+                    'numero_orden' => 'ORD-20261205-ABC12',
+                    'estado' => 'pendiente',
+                    'gasolinera_id' => 5,
+                    'gasolinera' => ['id' => 5, 'nombre' => 'Estación anterior'],
+                    'horas_vigencia' => 2,
+                    'detalles' => [[
+                        'tipo_destino' => 'vehiculo',
+                        'vehiculo_id' => 8,
+                        'monto' => 100,
+                    ]],
+                    'monto_total' => 100,
+                ]]);
+            }
+            if ($path === 'ordenes') {
+                return Http::response(['data' => []]);
+            }
+
+            return null;
+        });
+        $this->signInToPortal();
+
+        $this->put('/ordenes/42', [
+            'gasolinera_id' => 7,
+            'horas_vigencia' => 1,
+            'detalles' => [[
+                'tipo_destino' => 'vehiculo',
+                'vehiculo_id' => 8,
+                'monto_autorizado' => 150,
+            ]],
+        ])->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('orden_auditorias_web', [
+            'orden_id' => 42,
+            'numero_orden' => 'ORD-20261205-ABC12',
+            'usuario_id' => 42,
+            'usuario_nombre' => 'Portal User',
+        ]);
+        Http::assertNotSent(fn (Request $request) => in_array($request->method(), ['PUT', 'PATCH'], true)
+            && str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes/42'));
+
+        $this->get('/ordenes/42')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('orden.gasolinera_id', 7)
+                ->where('orden.horas_vigencia', 1)
+                ->where('orden.detalles.0.monto', 150)
+                ->where('orden.monto_total', 150)
+                ->where('puede_editar', true)
+                ->where('auditorias.0.orden_id', 42)
+                ->where('auditorias.0.numero_orden', 'ORD-20261205-ABC12')
+                ->where('auditorias.0.usuario_id', 42)
+                ->where('auditorias.0.usuario_nombre', 'Portal User')
+                ->has('auditorias.0.created_at')
+                ->where('auditorias.0.cambios.0.campo', 'gasolinera_id')
+                ->where('auditorias.0.cambios.0.anterior', '#5')
+                ->where('auditorias.0.cambios.0.nuevo', '#7')
+                ->where('auditorias.0.cambios.1.campo', 'horas_vigencia')
+                ->where('auditorias.0.cambios.2.campo', 'detalles.0.monto_autorizado')
+                ->where('auditorias.0.cambios.2.anterior', '100.00')
+                ->where('auditorias.0.cambios.2.nuevo', '150.00'));
+    }
+
+    public function test_order_edits_are_rejected_after_the_order_is_no_longer_pending(): void
+    {
+        $states = ['abierta', 'abierta_tarde', 'completada', 'completada_tarde', 'vencida', 'cancelada'];
+        $this->fakeGeocomApi(function (Request $request, string $path) use ($states) {
+            if (preg_match('#^ordenes/(\\d+)$#', $path, $matches)) {
+                return Http::response(['data' => [
+                    'id' => (int) $matches[1],
+                    'estado' => $states[(int) $matches[1] - 1],
+                ]]);
+            }
+
+            return null;
+        });
+        $this->signInToPortal();
+
+        foreach ($states as $index => $state) {
+            $orderId = $index + 1;
+            $this->put("/ordenes/{$orderId}", ['gasolinera_id' => 9])
+                ->assertSessionHasErrors([
+                    'estado' => 'Solo se pueden editar órdenes que aún no han sido abiertas por el conductor.',
+                ]);
+        }
+
+        $this->assertDatabaseCount('orden_auditorias_web', 0);
+        Http::assertNotSent(fn (Request $request) => in_array($request->method(), ['PUT', 'PATCH'], true));
     }
 
     public function test_vehicle_filters_are_applied_to_the_complete_railway_list(): void

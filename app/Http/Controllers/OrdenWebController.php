@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OrdenAuditoriaWeb;
 use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class OrdenWebController extends Controller
@@ -223,6 +225,66 @@ class OrdenWebController extends Controller
         return back()->with('success', 'La orden fue rehabilitada en GEOCOM.');
     }
 
+    public function update(Request $request, int $id, GeocomApiClient $api)
+    {
+        $order = GeocomApiData::unwrap($api->get("/ordenes/{$id}")->json());
+
+        if (Str::lower((string) ($order['estado'] ?? '')) !== 'pendiente') {
+            throw ValidationException::withMessages([
+                'estado' => 'Solo se pueden editar órdenes que aún no han sido abiertas por el conductor.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'gasolinera_id' => ['sometimes', 'nullable', 'integer'],
+            'horas_vigencia' => ['sometimes', 'required_without:vigencia_horas', 'integer', 'between:1,3'],
+            'vigencia_horas' => ['sometimes', 'required_without:horas_vigencia', 'integer', 'between:1,3'],
+            'fecha_vencimiento' => ['sometimes', 'date'],
+            'observaciones' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'detalles' => ['sometimes', 'array', 'min:1', 'max:2'],
+            'detalles.*' => ['array:tipo_destino,vehiculo_id,descripcion_mgp,monto,monto_autorizado'],
+            'detalles.*.tipo_destino' => ['sometimes', 'in:vehiculo,mgp'],
+            'detalles.*.vehiculo_id' => ['sometimes', 'nullable', 'integer'],
+            'detalles.*.descripcion_mgp' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'detalles.*.monto' => ['sometimes', 'numeric', 'min:0.01', 'max:99999999.99'],
+            'detalles.*.monto_autorizado' => ['sometimes', 'numeric', 'min:0.01', 'max:99999999.99'],
+        ]);
+
+        if ($validated === []) {
+            throw ValidationException::withMessages([
+                'orden' => 'Indica al menos un campo editable de la orden.',
+            ]);
+        }
+
+        $existingAudits = OrdenAuditoriaWeb::query()
+            ->where('orden_id', $id)
+            ->orderBy('id')
+            ->get();
+        $order = $this->applyLocalOrderEdits($order, $existingAudits);
+        $changesPayload = $this->normalizeOrderEdit($validated, $order);
+        $changes = $this->orderChanges($order, $changesPayload);
+
+        if ($changes !== []) {
+            $user = $request->user();
+            OrdenAuditoriaWeb::create([
+                'orden_id' => $id,
+                'numero_orden' => $order['numero_orden'] ?? null,
+                'usuario_id' => $user?->getAuthIdentifier(),
+                'usuario_nombre' => $user?->name
+                    ?? $user?->nombre
+                    ?? $user?->email
+                    ?? 'Administrador',
+                'cambios' => $changes,
+                'datos_nuevos' => $changesPayload,
+            ]);
+        }
+
+        return back()->with(
+            'success',
+            'Los cambios de la orden fueron guardados en el Portal Web y registrados en la auditoría local.'
+        );
+    }
+
     public function show(string $id, GeocomApiClient $api)
     {
         $order = GeocomApiData::unwrap($api->get("/ordenes/{$id}")->json());
@@ -283,7 +345,165 @@ class OrdenWebController extends Controller
             $order['estado'] = 'vencida';
         }
 
-        return Inertia::render('Ordenes/Show', ['orden' => $this->normalizeEvidenceUrls($order)]);
+        $audits = OrdenAuditoriaWeb::query()
+            ->where('orden_id', $id)
+            ->orderBy('id')
+            ->get();
+        $order = $this->applyLocalOrderEdits($order, $audits);
+
+        return Inertia::render('Ordenes/Show', [
+            'orden' => $this->normalizeEvidenceUrls($order),
+            'auditorias' => $audits->map(fn (OrdenAuditoriaWeb $audit) => [
+                'orden_id' => $audit->orden_id,
+                'numero_orden' => $audit->numero_orden,
+                'usuario_id' => $audit->usuario_id,
+                'usuario_nombre' => $audit->usuario_nombre,
+                'created_at' => $audit->created_at,
+                'cambios' => $audit->cambios,
+            ])->values(),
+            'puede_editar' => ($order['estado'] ?? null) === 'pendiente',
+        ]);
+    }
+
+    private function normalizeOrderEdit(array $validated, array $order): array
+    {
+        if (isset($validated['vigencia_horas']) && ! isset($validated['horas_vigencia'])) {
+            $validated['horas_vigencia'] = $validated['vigencia_horas'];
+        }
+        unset($validated['vigencia_horas']);
+
+        if (isset($validated['detalles'])) {
+            $previousDetails = $order['detalles'] ?? $order['lineas'] ?? [];
+            $details = [];
+
+            foreach ($validated['detalles'] as $index => $detail) {
+                $detail = array_replace($previousDetails[$index] ?? [], $detail);
+                if (array_key_exists('monto_autorizado', $detail)) {
+                    $detail['monto'] = $detail['monto_autorizado'];
+                    unset($detail['monto_autorizado']);
+                }
+                $details[] = $detail;
+            }
+
+            $validated['detalles'] = $details;
+        }
+
+        return $validated;
+    }
+
+    private function orderChanges(array $order, array $newValues): array
+    {
+        $changes = [];
+        $fields = [
+            'gasolinera_id' => ['Gasolinera', $order['gasolinera_id'] ?? $order['gasolinera']['id'] ?? null],
+            'horas_vigencia' => ['Vigencia', $order['horas_vigencia'] ?? $order['vigencia_horas'] ?? null],
+            'fecha_vencimiento' => ['Vigencia', $order['fecha_vencimiento'] ?? $order['vence_asignacion'] ?? null],
+            'observaciones' => ['Observaciones', $order['observaciones'] ?? null],
+        ];
+
+        foreach ($fields as $field => [$label, $previous]) {
+            if (! array_key_exists($field, $newValues)) {
+                continue;
+            }
+
+            $next = $newValues[$field];
+            if ($field === 'horas_vigencia') {
+                $previous = $previous === null ? null : (int) $previous;
+                $next = (int) $next;
+            } elseif ($field === 'gasolinera_id') {
+                $previous = $previous === null ? null : (int) $previous;
+                $next = $next === null ? null : (int) $next;
+            } elseif ($field === 'fecha_vencimiento') {
+                $previous = $previous ? Carbon::parse($previous)->toDateTimeString() : null;
+                $next = Carbon::parse($next)->toDateTimeString();
+            }
+
+            if ($previous !== $next) {
+                $changes[] = [
+                    'campo' => $field,
+                    'etiqueta' => $label,
+                    'anterior' => $this->readableOrderValue($field, $previous),
+                    'nuevo' => $this->readableOrderValue($field, $next),
+                ];
+            }
+        }
+
+        if (isset($newValues['detalles'])) {
+            $previousDetails = $order['detalles'] ?? $order['lineas'] ?? [];
+            foreach ($newValues['detalles'] as $index => $detail) {
+                $previous = $previousDetails[$index] ?? [];
+                foreach ([
+                    'monto' => ['monto_autorizado', 'Monto autorizado'],
+                    'vehiculo_id' => ['vehiculo_id', 'Vehículo'],
+                    'descripcion_mgp' => ['descripcion_mgp', 'Descripción MGP'],
+                    'tipo_destino' => ['tipo_destino', 'Tipo de destino'],
+                ] as $key => [$field, $label]) {
+                    if (! array_key_exists($key, $detail)) {
+                        continue;
+                    }
+
+                    $oldValue = match ($key) {
+                        'monto' => $previous['monto_autorizado'] ?? $previous['monto'] ?? null,
+                        'vehiculo_id' => $previous['vehiculo_id'] ?? $previous['vehiculo']['id'] ?? null,
+                        default => $previous[$key] ?? null,
+                    };
+                    $newValue = $detail[$key];
+                    if ($key === 'monto') {
+                        $oldValue = $oldValue === null ? null : round((float) $oldValue, 2);
+                        $newValue = round((float) $newValue, 2);
+                    } elseif ($key === 'vehiculo_id') {
+                        $oldValue = $oldValue === null ? null : (int) $oldValue;
+                        $newValue = $newValue === null ? null : (int) $newValue;
+                    }
+
+                    if ($oldValue !== $newValue) {
+                        $changes[] = [
+                            'campo' => "detalles.{$index}.{$field}",
+                            'etiqueta' => "{$label} (línea ".($index + 1).')',
+                            'anterior' => $this->readableOrderValue($key, $oldValue),
+                            'nuevo' => $this->readableOrderValue($key, $newValue),
+                        ];
+                    }
+                }
+            }
+        }
+
+        return $changes;
+    }
+
+    private function readableOrderValue(string $field, $value)
+    {
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        return match ($field) {
+            'horas_vigencia' => "{$value} hora(s)",
+            'gasolinera_id', 'vehiculo_id' => "#{$value}",
+            'monto', 'monto_autorizado' => number_format((float) $value, 2, '.', ','),
+            'tipo_destino' => Str::upper((string) $value),
+            default => $value,
+        };
+    }
+
+    private function applyLocalOrderEdits(array $order, $audits): array
+    {
+        $detailsEdited = false;
+        foreach ($audits as $audit) {
+            foreach ($audit->datos_nuevos ?? [] as $field => $value) {
+                $order[$field] = $value;
+                $detailsEdited = $detailsEdited || $field === 'detalles';
+            }
+        }
+
+        if ($detailsEdited) {
+            $order['monto_total'] = round(array_sum(array_map(
+                fn ($detail) => (float) ($detail['monto_autorizado'] ?? $detail['monto'] ?? 0),
+                $order['detalles'] ?? []
+            )), 2);
+        }
+
+        return $order;
     }
 
     public function verEvidencia(string $id, GeocomApiClient $api)
