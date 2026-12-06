@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Auditoria;
 use App\Models\Solicitud;
 use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
@@ -42,14 +43,21 @@ class SolicitudController extends Controller
         return response()->json($solicitud->load('vehiculo'), 201);
     }
 
+    // Una solicitud pendiente la edita su conductor (la suya) o el admin (cualquiera).
+    // Solo el admin puede marcarla como foránea.
     public function update(Request $request, string $id)
     {
-        $conductor = $request->user()->conductor;
-        abort_unless($conductor && $conductor->activo, 403, 'Solo un conductor activo puede editar solicitudes.');
+        $usuario = $request->user();
+        $esAdmin = $usuario->can('admin');
+        $conductor = $usuario->conductor;
+
+        if (! $esAdmin) {
+            abort_unless($conductor && $conductor->activo, 403, 'Solo un conductor activo puede editar solicitudes.');
+        }
 
         $solicitud = Solicitud::findOrFail($id);
 
-        abort_if($solicitud->conductor_id !== $conductor->id, 403);
+        abort_if(! $esAdmin && $solicitud->conductor_id !== $conductor->id, 403);
         abort_unless($solicitud->estado === 'pendiente', 422, 'Solo se pueden editar solicitudes pendientes.');
 
         $datos = $request->validate([
@@ -57,11 +65,17 @@ class SolicitudController extends Controller
             'vehiculo_id'           => 'required_if:tipo_destino,vehiculo,ambos|nullable|exists:vehiculos,id',
             'descripcion_mgp'       => 'required_if:tipo_destino,mgp,ambos|nullable|string|min:3|max:150',
             'descripcion_actividad' => 'required|string|min:5|max:1000',
+            // Del conductor se ignora (sin error, por compatibilidad con la app); solo el admin la fija
+            ...($esAdmin ? ['es_foranea' => 'sometimes|boolean'] : []),
         ], ReglasEntrada::MENSAJES);
 
-        return DB::transaction(function () use ($solicitud, $datos) {
+        $auditoria = null;
+
+        $actual = DB::transaction(function () use ($solicitud, $datos, $esAdmin, &$auditoria) {
             $actual = Solicitud::lockForUpdate()->findOrFail($solicitud->id);
             abort_unless($actual->estado === 'pendiente', 422, 'Solo se pueden editar solicitudes pendientes.');
+
+            $antes = $actual->only(['tipo_destino', 'vehiculo_id', 'descripcion_mgp', 'descripcion_actividad', 'es_foranea']);
 
             $actual->update([
                 'tipo_destino'          => $datos['tipo_destino'],
@@ -72,10 +86,22 @@ class SolicitudController extends Controller
                     ? ($datos['descripcion_mgp'] ?? null)
                     : null,
                 'descripcion_actividad' => $datos['descripcion_actividad'],
+                'es_foranea'            => $datos['es_foranea'] ?? $actual->es_foranea,
             ]);
 
-            return response()->json($actual->fresh('vehiculo'));
+            // Se registra después de confirmar la transacción para no invalidarla si el registro falla
+            if ($esAdmin) {
+                $auditoria = ['cambios' => Auditoria::diferencias($antes, $actual->only(array_keys($antes)))];
+            }
+
+            return $actual;
         });
+
+        if ($auditoria) {
+            Auditoria::registrar('solicitud.editada', $actual, $auditoria);
+        }
+
+        return response()->json($actual->fresh('vehiculo'));
     }
 
     // El admin rechaza una solicitud pendiente. No se genera orden.

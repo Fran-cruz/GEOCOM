@@ -26,7 +26,6 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
     // --- Solo conductor ---
     Route::middleware('can:conductor')->group(function () {
         Route::post('solicitudes', [SolicitudController::class, 'store']);
-        Route::put('solicitudes/{id}', [SolicitudController::class, 'update']);
         Route::post('ordenes/escanear', [OrdenController::class, 'escanear'])->middleware('throttle:escaneo-qr');
         Route::post('ordenes/{id}/abrir', [OrdenController::class, 'abrir']);
         Route::post('detalle-ordenes/{id}/evidencia', [OrdenController::class, 'subirEvidencia']);
@@ -39,6 +38,8 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
     Route::get('combustibles/historial', [CombustibleController::class, 'historial']);
     Route::get('solicitudes', [SolicitudController::class, 'index']);
     Route::get('solicitudes/{id}', [SolicitudController::class, 'show']);
+    // Conductor (la suya) o admin (cualquiera): el controlador decide según quién llama
+    Route::put('solicitudes/{id}', [SolicitudController::class, 'update']);
     Route::get('ordenes', [OrdenController::class, 'index']);
     Route::get('ordenes/{id}', [OrdenController::class, 'show']);
 
