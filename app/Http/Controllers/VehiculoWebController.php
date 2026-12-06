@@ -26,11 +26,24 @@ class VehiculoWebController extends Controller
             '0', 'false' => '0',
             default => '',
         };
-        $vehicleQuery = ['per_page' => 100];
+        $vehicles = GeocomApiData::allRecords($api, '/vehiculos', ['per_page' => 100]);
         if (in_array($filters['activo'], ['', '0'], true)) {
-            $vehicleQuery['incluir_inactivos'] = 1;
+            $inactiveVehicles = GeocomApiData::allRecords($api, '/vehiculos', [
+                'estado' => 'inactivos',
+                'per_page' => 100,
+            ]);
+            $uniqueVehicles = [];
+            $vehiclesWithoutId = [];
+            foreach ([...$vehicles, ...$inactiveVehicles] as $vehicle) {
+                if (! array_key_exists('id', $vehicle)) {
+                    $vehiclesWithoutId[] = $vehicle;
+                    continue;
+                }
+
+                $uniqueVehicles[(string) $vehicle['id']] ??= $vehicle;
+            }
+            $vehicles = [...array_values($uniqueVehicles), ...$vehiclesWithoutId];
         }
-        $vehicles = GeocomApiData::allRecords($api, '/vehiculos', $vehicleQuery);
 
         $plateFilter = Str::lower(trim((string) ($filters['placa'] ?? '')));
         $searchFilter = Str::lower(trim((string) ($filters['buscar'] ?? '')));

@@ -41,6 +41,7 @@ const navigation = computed(() => [
     { label: 'Vehículos', href: '/vehiculos', icon: 'vehicles' },
     { label: 'Gasolineras', href: '/gasolineras', icon: 'stations' },
     { label: 'Reportes', href: '/reportes', icon: 'reports' },
+    { label: 'Auditoría', href: '/auditoria', icon: 'audit', roles: ['admin'] },
     { label: 'Tarifas', href: '/combustibles', icon: 'fuel' },
 ].filter((item) => !item.roles || item.roles.includes(user.value?.rol)));
 
@@ -213,6 +214,11 @@ watch(currentPath, closeMobileMenu);
                             <path
                                 v-else-if="item.icon === 'reports'"
                                 d="M4 19.5h16M6.5 16V10m5 6V5m5 11v-8"
+                                stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
+                            />
+                            <path
+                                v-else-if="item.icon === 'audit'"
+                                d="M7 4h10a2 2 0 0 1 2 2v13H5V6a2 2 0 0 1 2-2Zm2 4h6m-6 4h6m-6 4h3"
                                 stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"
                             />
                             <path

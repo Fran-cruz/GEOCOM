@@ -22,6 +22,7 @@ const perPage = 10;
 const currentPage = ref(1);
 const formVisible = ref(false);
 const editingConductor = ref(null);
+const statusChangingIds = ref(new Set());
 let filterTimer;
 const form = useForm({
     nombre: '',
@@ -135,9 +136,16 @@ const submitForm = () => {
 
 const deleteConductor = (conductor) => {
     const nombre = conductor.usuario?.name || 'este conductor';
-    if (window.confirm(`¿Deseas desactivar a ${nombre}?`)) {
-        router.delete(`/conductores/${conductor.id}`, { preserveScroll: true });
-    }
+    if (!window.confirm(`¿Deseas desactivar a ${nombre}?`)) return;
+
+    const id = String(conductor.id);
+    if (statusChangingIds.value.has(id)) return;
+    statusChangingIds.value.add(id);
+    router.delete(`/conductores/${id}`, {
+        preserveScroll: true,
+        preserveState: true,
+        onFinish: () => statusChangingIds.value.delete(id),
+    });
 };
 const isRecordActive = (conductor) => conductor.activo === true || conductor.activo === 1 || conductor.activo === '1';
 const toggleConductorStatus = (conductor) => {
@@ -146,7 +154,14 @@ const toggleConductorStatus = (conductor) => {
         return;
     }
 
-    router.put(`/conductores/${conductor.id}`, { activo: true }, { preserveScroll: true });
+    const id = String(conductor.id);
+    if (statusChangingIds.value.has(id)) return;
+    statusChangingIds.value.add(id);
+    router.put(`/conductores/${id}`, { activo: true }, {
+        preserveScroll: true,
+        preserveState: true,
+        onFinish: () => statusChangingIds.value.delete(id),
+    });
 };
 </script>
 
@@ -357,7 +372,7 @@ const toggleConductorStatus = (conductor) => {
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.telefono || '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4 text-sm text-slate-600">{{ conductor.cargo ? cargoLabel(conductor.cargo) : '—' }}</td>
                                 <td class="whitespace-nowrap px-5 py-4">
-                                    <StatusBadge :status="conductor.activo ? 'Activo' : 'Inactivo'" />
+                                    <StatusBadge :status="isRecordActive(conductor) ? 'Activo' : 'Inactivo'" />
                                 </td>
                                 <td v-if="$page.props.can_operate" class="whitespace-nowrap px-5 py-4 text-right">
                                     <div class="flex justify-end gap-3">
@@ -372,9 +387,10 @@ const toggleConductorStatus = (conductor) => {
                                             type="button"
                                             role="switch"
                                             :aria-checked="isRecordActive(conductor)"
+                                            :disabled="statusChangingIds.has(String(conductor.id))"
                                             :aria-label="`${isRecordActive(conductor) ? 'Desactivar' : 'Activar'} ${conductor.usuario?.name || 'conductor'}`"
                                             @click="toggleConductorStatus(conductor)"
-                                            class="inline-flex items-center gap-2 rounded-full text-xs font-medium text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40"
+                                            class="inline-flex items-center gap-2 rounded-full text-xs font-medium text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6042A6]/40 disabled:cursor-wait disabled:opacity-60"
                                         >
                                             <span
                                                 class="relative h-6 w-11 rounded-full transition-colors duration-200"

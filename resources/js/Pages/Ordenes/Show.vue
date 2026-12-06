@@ -10,6 +10,10 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    puede_editar: { type: Boolean, default: false },
+    auditorias: { type: Array, default: () => [] },
+    gasolineras: { type: Array, default: () => [] },
+    vehiculos: { type: Array, default: () => [] },
 });
 
 const ordenData = computed(() => props.orden?.data ?? props.orden?.orden ?? props.orden ?? {});
@@ -19,9 +23,17 @@ const canOperate = computed(() => Boolean(page.props.auth?.can_operate ?? page.p
 const enlargedEvidence = ref(null);
 const unavailableEvidence = ref(new Set());
 const rehabilitationModalOpen = ref(false);
+const editModalOpen = ref(false);
 const rehabilitationForm = useForm({
     horas_vigencia: 1,
     password: '',
+});
+const editForm = useForm({
+    gasolinera_id: '',
+    horas_vigencia: 1,
+    fecha_vencimiento: '',
+    observaciones: '',
+    detalles: [],
 });
 
 const lineasOrden = computed(() => {
@@ -82,6 +94,13 @@ const formatDateTime = (value) => {
         timeStyle: 'short',
         timeZone: 'America/Tegucigalpa',
     }).format(date);
+};
+
+const dateTimeInputValue = (value) => {
+    const date = fechaComoDate(value);
+    if (!date) return '';
+    const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return localDate.toISOString().slice(0, 16);
 };
 
 const formatDate = (value) => {
@@ -161,6 +180,65 @@ const markEvidenceUnavailable = (event, evidence) => {
 const formatNumber = (value) => value == null
     ? '—'
     : new Intl.NumberFormat('es-HN', { maximumFractionDigits: 2 }).format(Number(value));
+
+const auditoriasOrden = computed(() => [...props.auditorias]
+    .sort((first, second) => (fechaComoDate(second.created_at)?.getTime() || 0)
+        - (fechaComoDate(first.created_at)?.getTime() || 0)));
+const displayAuditValue = (value) => {
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+};
+
+const openEditModal = () => {
+    const expiry = ordenData.value.fecha_vencimiento
+        || ordenData.value.expira_en
+        || ordenData.value.vence_asignacion
+        || ordenData.value.vence_apertura;
+    editForm.clearErrors();
+    editForm.gasolinera_id = String(ordenData.value.gasolinera_id ?? ordenData.value.gasolinera?.id ?? '');
+    editForm.horas_vigencia = Number(ordenData.value.horas_vigencia ?? ordenData.value.vigencia_horas ?? 1);
+    editForm.fecha_vencimiento = dateTimeInputValue(expiry);
+    editForm.observaciones = ordenData.value.observaciones || '';
+    editForm.detalles = lineasOrden.value.map((detalle) => ({
+        tipo_destino: detalle.tipo_destino || (detalle.vehiculo_id || detalle.vehiculo?.id ? 'vehiculo' : 'mgp'),
+        vehiculo_id: String(detalle.vehiculo_id ?? detalle.vehiculo?.id ?? ''),
+        descripcion_mgp: detalle.descripcion_mgp || '',
+        monto: montoLinea(detalle),
+    }));
+    editModalOpen.value = true;
+};
+
+const closeEditModal = () => {
+    editModalOpen.value = false;
+    editForm.reset();
+    editForm.clearErrors();
+};
+
+const saveOrderChanges = () => {
+    editForm.transform((data) => {
+        const payload = {
+            ...data,
+            gasolinera_id: data.gasolinera_id ? Number(data.gasolinera_id) : null,
+            detalles: data.detalles.map((detalle) => ({
+                ...detalle,
+                vehiculo_id: detalle.tipo_destino === 'vehiculo' && detalle.vehiculo_id
+                    ? Number(detalle.vehiculo_id)
+                    : null,
+                descripcion_mgp: detalle.tipo_destino === 'mgp' ? detalle.descripcion_mgp : null,
+                monto: Number(detalle.monto),
+            })),
+        };
+        if (!payload.fecha_vencimiento) delete payload.fecha_vencimiento;
+
+        return payload;
+    });
+    editForm.put(route('web.ordenes.update', { id: ordenData.value.id }), {
+        preserveScroll: true,
+        onSuccess: () => { editModalOpen.value = false; },
+        onFinish: () => editForm.transform((data) => data),
+    });
+};
 </script>
 
 <template>
@@ -184,7 +262,22 @@ const formatNumber = (value) => value == null
                 >
                     Rehabilitar Orden
                 </button>
+                <button
+                    v-if="puede_editar && estadoActual === 'pendiente' && canOperate"
+                    type="button"
+                    class="rounded-xl border border-[#6042A6]/20 bg-[#EEE7FA] px-4 py-2.5 text-xs font-semibold text-[#6042A6] transition hover:bg-[#6042A6] hover:text-white"
+                    @click="openEditModal"
+                >
+                    Editar orden
+                </button>
             </header>
+            <p
+                v-if="estadoActual !== 'pendiente'"
+                class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600"
+                role="note"
+            >
+                Esta orden no puede editarse porque ya fue abierta o procesada.
+            </p>
 
             <section class="overflow-hidden rounded-2xl bg-[#6042A6] text-white shadow-[0_16px_40px_rgba(52,32,82,0.2)]">
                 <div class="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.2fr_1fr] lg:items-end">
@@ -319,6 +412,42 @@ const formatNumber = (value) => value == null
 
             <section class="rounded-2xl border border-[#E5E0EB] bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-5">
+                    <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#6042A6]">Trazabilidad</p>
+                    <h2 class="mt-1 text-lg font-bold text-[#24212D]">Auditoría de cambios</h2>
+                </div>
+                <div v-if="auditoriasOrden.length" class="space-y-5">
+                    <article
+                        v-for="(auditoria, index) in auditoriasOrden"
+                        :key="`${auditoria.orden_id}-${auditoria.created_at}-${index}`"
+                        class="border-l-2 border-[#EEE7FA] pl-4"
+                    >
+                        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                            <p class="text-sm font-semibold text-[#24212D]">{{ auditoria.usuario_nombre || 'Administrador' }}</p>
+                            <time class="text-xs text-[#706A7A]">{{ formatDateTime(auditoria.created_at) }}</time>
+                        </div>
+                        <ul class="mt-3 space-y-3">
+                            <li
+                                v-for="(cambio, changeIndex) in (Array.isArray(auditoria.cambios) ? auditoria.cambios : [])"
+                                :key="`${cambio.campo || cambio.etiqueta}-${changeIndex}`"
+                                class="rounded-xl bg-[#FAF9FC] p-3"
+                            >
+                                <p class="text-xs font-semibold text-[#342052]">{{ cambio.etiqueta || cambio.campo || 'Campo modificado' }}</p>
+                                <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                                    <span class="text-slate-500">Antes: <strong class="font-semibold text-slate-700">{{ displayAuditValue(cambio.anterior) }}</strong></span>
+                                    <span class="text-slate-300" aria-hidden="true">→</span>
+                                    <span class="text-slate-500">Ahora: <strong class="font-semibold text-[#6042A6]">{{ displayAuditValue(cambio.nuevo) }}</strong></span>
+                                </div>
+                            </li>
+                        </ul>
+                    </article>
+                </div>
+                <p v-else class="rounded-xl bg-[#FAF9FC] px-4 py-6 text-center text-sm text-[#706A7A]">
+                    Esta orden no registra modificaciones posteriores a su emisión.
+                </p>
+            </section>
+
+            <section class="rounded-2xl border border-[#E5E0EB] bg-white p-5 shadow-sm sm:p-6">
+                <div class="mb-5">
                     <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#6042A6]">Registro visual</p>
                     <h2 class="mt-1 text-lg font-bold text-[#24212D]">Evidencias Fotográficas</h2>
                     <p class="mt-1 text-xs text-[#706A7A]">Fotografías de bomba, factura, tablero y tanque asociadas a cada línea.</p>
@@ -359,6 +488,119 @@ const formatNumber = (value) => value == null
                 <p v-else class="rounded-xl bg-[#FAF9FC] px-4 py-8 text-center text-sm text-[#706A7A]">No hay evidencias fotográficas disponibles para esta orden.</p>
             </section>
         </section>
+
+        <Transition name="modal">
+        <div
+            v-if="editModalOpen"
+            class="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#24212D]/55 p-4 backdrop-blur-sm"
+            @click.self="closeEditModal"
+        >
+            <section
+                class="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E5E0EB] bg-white p-5 shadow-2xl sm:p-7"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="editar-orden-title"
+            >
+                <div class="flex items-start justify-between gap-4">
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#6042A6]">Edición administrativa</p>
+                        <h2 id="editar-orden-title" class="mt-1 text-xl font-bold text-[#24212D]">Editar orden</h2>
+                        <p class="mt-1 text-sm text-[#706A7A]">{{ ordenData.numero_orden || `Orden #${ordenData.id}` }}</p>
+                    </div>
+                    <button
+                        type="button"
+                        class="rounded-lg px-3 py-2 text-sm font-semibold text-[#706A7A] transition hover:bg-[#FAF9FC]"
+                        @click="closeEditModal"
+                    >
+                        Cerrar
+                    </button>
+                </div>
+                <form class="mt-5 space-y-5" @submit.prevent="saveOrderChanges">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="text-sm font-medium text-[#24212D]">
+                            Gasolinera
+                            <select v-model="editForm.gasolinera_id" class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <option value="">Sin gasolinera</option>
+                                <option v-for="gasolinera in gasolineras" :key="gasolinera.id" :value="String(gasolinera.id)">{{ gasolinera.nombre }}</option>
+                            </select>
+                            <span v-if="editForm.errors.gasolinera_id" class="mt-1 block text-xs text-rose-700">{{ editForm.errors.gasolinera_id }}</span>
+                        </label>
+                        <label class="text-sm font-medium text-[#24212D]">
+                            Vigencia
+                            <select v-model.number="editForm.horas_vigencia" class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                <option :value="1">1 hora</option>
+                                <option :value="2">2 horas</option>
+                                <option :value="3">3 horas</option>
+                            </select>
+                            <span v-if="editForm.errors.horas_vigencia" class="mt-1 block text-xs text-rose-700">{{ editForm.errors.horas_vigencia }}</span>
+                        </label>
+                        <label class="text-sm font-medium text-[#24212D] sm:col-span-2">
+                            Fecha y hora de vencimiento
+                            <input v-model="editForm.fecha_vencimiento" type="datetime-local" class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                            <span v-if="editForm.errors.fecha_vencimiento" class="mt-1 block text-xs text-rose-700">{{ editForm.errors.fecha_vencimiento }}</span>
+                        </label>
+                        <label class="text-sm font-medium text-[#24212D] sm:col-span-2">
+                            Observaciones
+                            <textarea v-model="editForm.observaciones" rows="2" maxlength="1000" class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]" />
+                            <span v-if="editForm.errors.observaciones" class="mt-1 block text-xs text-rose-700">{{ editForm.errors.observaciones }}</span>
+                        </label>
+                    </div>
+
+                    <div v-if="editForm.detalles.length" class="space-y-4">
+                        <h3 class="text-sm font-bold text-[#24212D]">Líneas autorizadas</h3>
+                        <article v-for="(detalle, index) in editForm.detalles" :key="index" class="rounded-xl border border-[#E5E0EB] bg-[#FAF9FC]/70 p-4">
+                            <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-[#706A7A]">Línea {{ index + 1 }}</p>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <label class="text-sm font-medium text-[#24212D]">
+                                    Tipo de destino
+                                    <select v-model="detalle.tipo_destino" class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                        <option value="vehiculo">Vehículo</option>
+                                        <option value="mgp">Planta MGP</option>
+                                    </select>
+                                    <span v-if="editForm.errors[`detalles.${index}.tipo_destino`]" class="mt-1 block text-xs text-rose-700">{{ editForm.errors[`detalles.${index}.tipo_destino`] }}</span>
+                                </label>
+                                <label v-if="detalle.tipo_destino === 'vehiculo'" class="text-sm font-medium text-[#24212D]">
+                                    Vehículo
+                                    <select v-model="detalle.vehiculo_id" class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                        <option v-if="detalle.vehiculo_id && !vehiculos.some((vehiculo) => String(vehiculo.id) === String(detalle.vehiculo_id))" :value="detalle.vehiculo_id">
+                                            {{ destinoLinea(lineasOrden[index] || {}) }}
+                                        </option>
+                                        <option v-for="vehiculo in vehiculos" :key="vehiculo.id" :value="String(vehiculo.id)">
+                                            {{ vehiculo.placa }} · {{ vehiculo.marca || '' }} {{ vehiculo.modelo || '' }}
+                                        </option>
+                                    </select>
+                                    <span v-if="editForm.errors[`detalles.${index}.vehiculo_id`]" class="mt-1 block text-xs text-rose-700">{{ editForm.errors[`detalles.${index}.vehiculo_id`] }}</span>
+                                </label>
+                                <label v-else class="text-sm font-medium text-[#24212D]">
+                                    Descripción MGP
+                                    <input v-model="detalle.descripcion_mgp" type="text" maxlength="150" class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                    <span v-if="editForm.errors[`detalles.${index}.descripcion_mgp`]" class="mt-1 block text-xs text-rose-700">{{ editForm.errors[`detalles.${index}.descripcion_mgp`] }}</span>
+                                </label>
+                                <label class="text-sm font-medium text-[#24212D] sm:col-span-2">
+                                    Monto autorizado (L)
+                                    <input v-model="detalle.monto" type="number" min="0.01" max="99999999.99" step="0.01" required class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6]">
+                                    <span v-if="editForm.errors[`detalles.${index}.monto`]" class="mt-1 block text-xs text-rose-700">{{ editForm.errors[`detalles.${index}.monto`] }}</span>
+                                </label>
+                            </div>
+                        </article>
+                        <p v-if="editForm.errors.detalles" class="text-xs text-rose-700">{{ editForm.errors.detalles }}</p>
+                    </div>
+
+                    <p v-if="editForm.errors.estado" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ editForm.errors.estado }}</p>
+                    <p v-if="editForm.errors.orden" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ editForm.errors.orden }}</p>
+                    <p v-if="editForm.errors.api" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ editForm.errors.api }}</p>
+                    <div class="flex flex-col-reverse gap-3 border-t border-[#E5E0EB] pt-4 sm:flex-row sm:justify-end">
+                        <button type="button" class="rounded-xl border border-[#E5E0EB] px-4 py-2.5 text-sm font-semibold text-[#706A7A] hover:bg-[#FAF9FC]" @click="closeEditModal">
+                            Cancelar
+                        </button>
+                        <button type="submit" :disabled="editForm.processing" class="rounded-xl bg-[#6042A6] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#4E338E] disabled:cursor-wait disabled:opacity-50">
+                            {{ editForm.processing ? 'Guardando…' : 'Guardar cambios' }}
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+        </Transition>
 
         <Transition name="modal">
         <div

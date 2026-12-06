@@ -18,12 +18,12 @@ class ContabilidadTest extends TestCase
         $this->fakeGeocomApi();
     }
 
-    public function test_inactive_accounting_and_audit_pages_redirect_without_using_api_or_local_records(): void
+    public function test_accounting_redirects_and_audit_is_forbidden_to_accounting_without_using_the_api(): void
     {
         $this->signInToPortal('contabilidad');
 
         $this->get('/cierre-contable')->assertRedirect('/dashboard');
-        $this->get('/auditoria')->assertRedirect('/dashboard');
+        $this->get('/auditoria')->assertForbidden();
 
         $this->put('/cierre-contable/detalles/1', [
             'monto_real' => 100,

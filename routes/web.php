@@ -40,12 +40,13 @@ Route::middleware(['auth', 'can:web_consulta'])->group(function () {
     Route::any('/cierre-contable/{path?}', fn () => redirect('/dashboard'))
         ->where('path', '.*')
         ->name('web.cierre-contable.index');
-    Route::get('/auditoria', fn () => redirect('/dashboard'))
-        ->name('web.auditoria.index');
     Route::get('/combustibles', [CombustibleWebController::class, 'index'])
         ->name('web.combustibles.index');
 
     Route::middleware('can:web_operativo')->group(function () {
+        Route::get('/auditoria', [OrdenWebController::class, 'auditoria'])
+            ->name('web.auditoria.index');
+
         Route::put('/combustibles/{id}', [CombustibleWebController::class, 'actualizar'])
             ->name('web.combustibles.actualizar');
 

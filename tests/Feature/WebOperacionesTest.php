@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Support\OrdenAuditoriaJson;
 use Illuminate\Http\Client\Request;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -13,7 +13,6 @@ use Tests\TestCase;
 class WebOperacionesTest extends TestCase
 {
     use FakesGeocomApi;
-    use RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -81,72 +80,143 @@ class WebOperacionesTest extends TestCase
             && ! array_key_exists('return_to', $request->data()));
     }
 
-    public function test_pending_order_edits_are_saved_locally_and_audited_for_show(): void
+    public function test_pending_order_edit_is_sent_to_railway_and_audited_after_success(): void
     {
-        $this->fakeGeocomApi(function (Request $request, string $path) {
-            if ($path === 'ordenes/42') {
-                return Http::response(['data' => [
-                    'id' => 42,
-                    'numero_orden' => 'ORD-20261205-ABC12',
-                    'estado' => 'pendiente',
-                    'gasolinera_id' => 5,
-                    'gasolinera' => ['id' => 5, 'nombre' => 'Estación anterior'],
-                    'horas_vigencia' => 2,
-                    'detalles' => [[
-                        'tipo_destino' => 'vehiculo',
-                        'vehiculo_id' => 8,
-                        'monto' => 100,
-                    ]],
-                    'monto_total' => 100,
-                ]]);
+        $path = tempnam(sys_get_temp_dir(), 'geocom-order-audit-');
+        $this->assertNotFalse($path);
+        $auditStore = new OrdenAuditoriaJson($path);
+        $order = [
+            'id' => 42,
+            'numero_orden' => 'ORD-20261205-ABC12',
+            'estado' => 'pendiente',
+            'gasolinera_id' => 5,
+            'gasolinera' => ['id' => 5, 'nombre' => 'Estación anterior'],
+            'horas_vigencia' => 2,
+            'observaciones' => 'Antes',
+            'detalles' => [[
+                'tipo_destino' => 'vehiculo',
+                'vehiculo_id' => 8,
+                'monto' => 100,
+            ]],
+            'monto_total' => 100,
+        ];
+        $this->fakeGeocomApi(function (Request $request, string $path) use (&$order) {
+            if ($path === 'ordenes/42' && $request->method() === 'GET') {
+                return Http::response(['data' => $order]);
             }
-            if ($path === 'ordenes') {
-                return Http::response(['data' => []]);
+            if ($path === 'ordenes/42' && $request->method() === 'PUT') {
+                $payload = $request->data();
+                $order = array_replace($order, $payload);
+                $order['gasolinera'] = ['id' => $order['gasolinera_id'], 'nombre' => 'Estación actualizada'];
+                $order['monto_total'] = 150;
+
+                return Http::response(['data' => $order], 200);
+            }
+            if ($path === 'ordenes' && $request->method() === 'GET') {
+                return Http::response(['data' => [$order]]);
             }
 
             return null;
         });
+        app()->instance(OrdenAuditoriaJson::class, $auditStore);
         $this->signInToPortal();
 
-        $this->put('/ordenes/42', [
-            'gasolinera_id' => 7,
-            'horas_vigencia' => 1,
-            'detalles' => [[
-                'tipo_destino' => 'vehiculo',
-                'vehiculo_id' => 8,
-                'monto_autorizado' => 150,
-            ]],
-        ])->assertRedirect()
-            ->assertSessionHas('success');
+        try {
+            $this->put('/ordenes/42', [
+                'gasolinera_id' => 7,
+                'horas_vigencia' => 1,
+                'observaciones' => 'Actualizado',
+                'detalles' => [[
+                    'tipo_destino' => 'vehiculo',
+                    'vehiculo_id' => 8,
+                    'monto_autorizado' => 150,
+                ]],
+            ])->assertRedirect()
+                ->assertSessionHas('success', 'La orden fue actualizada en Railway.');
 
-        $this->assertDatabaseHas('orden_auditorias_web', [
-            'orden_id' => 42,
-            'numero_orden' => 'ORD-20261205-ABC12',
-            'usuario_id' => 42,
-            'usuario_nombre' => 'Portal User',
-        ]);
-        Http::assertNotSent(fn (Request $request) => in_array($request->method(), ['PUT', 'PATCH'], true)
-            && str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/ordenes/42'));
+            Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+                && str_ends_with($request->url(), '/api/ordenes/42')
+                && $request['gasolinera_id'] === 7
+                && $request['detalles'][0]['monto'] === 150);
 
-        $this->get('/ordenes/42')->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('orden.gasolinera_id', 7)
-                ->where('orden.horas_vigencia', 1)
-                ->where('orden.detalles.0.monto', 150)
-                ->where('orden.monto_total', 150)
-                ->where('puede_editar', true)
-                ->where('auditorias.0.orden_id', 42)
-                ->where('auditorias.0.numero_orden', 'ORD-20261205-ABC12')
-                ->where('auditorias.0.usuario_id', 42)
-                ->where('auditorias.0.usuario_nombre', 'Portal User')
-                ->has('auditorias.0.created_at')
-                ->where('auditorias.0.cambios.0.campo', 'gasolinera_id')
-                ->where('auditorias.0.cambios.0.anterior', '#5')
-                ->where('auditorias.0.cambios.0.nuevo', '#7')
-                ->where('auditorias.0.cambios.1.campo', 'horas_vigencia')
-                ->where('auditorias.0.cambios.2.campo', 'detalles.0.monto_autorizado')
-                ->where('auditorias.0.cambios.2.anterior', '100.00')
-                ->where('auditorias.0.cambios.2.nuevo', '150.00'));
+            $this->get('/ordenes/42')->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('orden.gasolinera_id', 7)
+                    ->where('orden.horas_vigencia', 1)
+                    ->where('orden.detalles.0.monto', 150)
+                    ->where('puede_editar', true)
+                    ->where('auditorias.0.orden_id', 42)
+                    ->where('auditorias.0.numero_orden', 'ORD-20261205-ABC12')
+                    ->where('auditorias.0.usuario_nombre', 'Portal User')
+                    ->where('auditorias.0.cambios.0.campo', 'gasolinera_id')
+                    ->where('auditorias.0.cambios.0.anterior', '#5')
+                    ->where('auditorias.0.cambios.0.nuevo', '#7')
+                    ->where('auditorias.0.cambios.2.campo', 'observaciones')
+                    ->where('auditorias.0.cambios.2.anterior', 'Antes')
+                    ->where('auditorias.0.cambios.2.nuevo', 'Actualizado')
+                    ->where('auditorias.0.cambios.3.campo', 'detalles.0.monto_autorizado')
+                    ->where('auditorias.0.cambios.3.anterior', '100.00')
+                    ->where('auditorias.0.cambios.3.nuevo', '150.00'));
+
+            $this->get('/auditoria?buscar=ORD-20261205-ABC12')->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('auditorias.0.orden_id', 42)
+                    ->where('auditorias.0.admin_nombre', 'Portal User')
+                    ->where('auditorias.0.cambios.0.campo', 'gasolinera_id'));
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_railway_422_is_shown_without_writing_an_order_audit(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'geocom-order-audit-');
+        $this->assertNotFalse($path);
+        $auditStore = new OrdenAuditoriaJson($path);
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path === 'ordenes/42' && $request->method() === 'GET') {
+                return Http::response(['data' => [
+                    'id' => 42,
+                    'estado' => 'pendiente',
+                    'gasolinera_id' => 5,
+                    'horas_vigencia' => 2,
+                    'detalles' => [['tipo_destino' => 'vehiculo', 'vehiculo_id' => 8, 'monto' => 100]],
+                ]]);
+            }
+            if ($path === 'ordenes/42' && $request->method() === 'PUT') {
+                return Http::response([
+                    'message' => 'La orden ya fue abierta por el conductor.',
+                    'errors' => ['estado' => ['La orden ya fue abierta por el conductor.']],
+                ], 422);
+            }
+
+            return null;
+        });
+        app()->instance(OrdenAuditoriaJson::class, $auditStore);
+        $this->signInToPortal();
+
+        try {
+            $this->put('/ordenes/42', [
+                'detalles' => [[
+                    'tipo_destino' => 'vehiculo',
+                    'vehiculo_id' => 8,
+                    'monto' => 150,
+                ]],
+            ])->assertRedirect()
+                ->assertSessionHasErrors([
+                    'estado' => 'La orden ya fue abierta por el conductor.',
+                ]);
+
+            Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+                && str_ends_with($request->url(), '/api/ordenes/42'));
+            $this->assertSame([], $auditStore->all());
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
     }
 
     public function test_order_edits_are_rejected_after_the_order_is_no_longer_pending(): void
@@ -172,8 +242,49 @@ class WebOperacionesTest extends TestCase
                 ]);
         }
 
-        $this->assertDatabaseCount('orden_auditorias_web', 0);
-        Http::assertNotSent(fn (Request $request) => in_array($request->method(), ['PUT', 'PATCH'], true));
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'POST');
+    }
+
+    public function test_order_audit_is_saved_as_json_and_searchable_without_a_database(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'geocom-order-audit-');
+        $this->assertNotFalse($path);
+        $auditStore = new OrdenAuditoriaJson($path);
+        $record = [
+            'orden_original_id' => 42,
+            'orden_nueva_id' => 81,
+            'numero_orden_original' => 'ORD-OLD-42',
+            'numero_orden_nueva' => 'ORD-NEW-81',
+            'admin_id' => 7,
+            'admin_nombre' => 'Portal User',
+            'fecha' => '2026-12-05T12:30:00-06:00',
+            'cambios' => [[
+                'campo' => 'gasolinera_id',
+                'etiqueta' => 'Gasolinera',
+                'anterior' => '#5',
+                'nuevo' => '#7',
+            ]],
+        ];
+
+        try {
+            $auditStore->append($record);
+            app()->instance(OrdenAuditoriaJson::class, $auditStore);
+            $this->signInToPortal();
+
+            $this->get('/auditoria?buscar=ORD-NEW-81')->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('Auditoria/Index')
+                    ->where('auditorias.0.orden_original_id', 42)
+                    ->where('auditorias.0.orden_nueva_id', 81)
+                    ->where('auditorias.0.admin_nombre', 'Portal User')
+                    ->where('auditorias.0.cambios.0.anterior', '#5')
+                    ->where('auditorias.0.cambios.0.nuevo', '#7')
+                    ->where('filters.buscar', 'ORD-NEW-81'));
+        } finally {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
     }
 
     public function test_vehicle_filters_are_applied_to_the_complete_railway_list(): void
@@ -230,14 +341,17 @@ class WebOperacionesTest extends TestCase
             }
 
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            if (($query['estado'] ?? null) === 'inactivos') {
+                return Http::response(array_map(
+                    fn ($vehicle) => [...$vehicle, 'activo' => false],
+                    $inactiveVehicles
+                ));
+            }
 
-            $inactiveVehicles = array_values(array_filter(
-                $inactiveVehicles,
-                fn ($vehicle) => $vehicle['id'] !== 2
+            return Http::response(array_map(
+                fn ($vehicle) => [...$vehicle, 'activo' => true],
+                $vehicles
             ));
-            $inactiveVehicles = array_map(fn ($vehicle) => [...$vehicle, 'activo' => false], $inactiveVehicles);
-
-            return Http::response([...$vehicles, ...$inactiveVehicles]);
         });
         $this->signInToPortal();
 
@@ -271,10 +385,17 @@ class WebOperacionesTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
-                && (string) ($query['incluir_inactivos'] ?? '') === '1'
+                && ($query['estado'] ?? null) === 'inactivos'
                 && (string) ($query['per_page'] ?? '') === '100'
                 && (string) ($query['page'] ?? '') === '1'
                 && ! isset($query['placa'], $query['buscar'], $query['tipo_combustible'], $query['activo']);
+        });
+        Http::assertNotSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
+                && isset($query['incluir_inactivos']);
         });
     }
 
@@ -285,14 +406,16 @@ class WebOperacionesTest extends TestCase
                 return Http::response(['id' => 90, 'activo' => false]);
             }
             if ($path === 'vehiculos' && $request->method() === 'GET') {
-                return Http::response([[
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return Http::response(($query['estado'] ?? null) === 'inactivos' ? [[
                     'id' => 90,
                     'placa' => 'ABC-90',
                     'marca' => 'Toyota',
                     'modelo' => 'Corolla',
                     'tipo_combustible' => 'diesel',
                     'activo' => false,
-                ]]);
+                ]] : []);
             }
 
             return null;
@@ -338,21 +461,31 @@ class WebOperacionesTest extends TestCase
             'modelo' => 'Corolla',
             'activo' => true,
         ], range(1, 101));
-        $this->fakeGeocomApi(function (Request $request, string $path) use ($records, $vehicleRecords) {
+        $inactiveVehicleRecords = [[
+            'id' => 201,
+            'placa' => 'XYZ-201',
+            'marca' => 'Honda',
+            'modelo' => 'Civic',
+            'activo' => false,
+        ]];
+        $this->fakeGeocomApi(function (Request $request, string $path) use ($records, $vehicleRecords, $inactiveVehicleRecords) {
             if ($path === 'conductores') {
                 return Http::response($records);
             }
             if ($path === 'vehiculos') {
                 parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
                 $page = (int) ($query['page'] ?? 1);
-                $pageRecords = array_slice($vehicleRecords, ($page - 1) * 100, 100);
+                $source = ($query['estado'] ?? null) === 'inactivos'
+                    ? $inactiveVehicleRecords
+                    : $vehicleRecords;
+                $pageRecords = array_slice($source, ($page - 1) * 100, 100);
 
                 return Http::response([
                     'data' => $pageRecords,
                     'current_page' => $page,
-                    'last_page' => 2,
+                    'last_page' => (int) ceil(count($source) / 100),
                     'per_page' => 100,
-                    'total' => count($vehicleRecords),
+                    'total' => count($source),
                 ]);
             }
 
@@ -369,7 +502,7 @@ class WebOperacionesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('vehiculos.current_page', 2)
                 ->where('vehiculos.data.0.id', 16)
-                ->where('vehiculos.total', 101));
+                ->where('vehiculos.total', 102));
 
         Http::assertSent(function (Request $request) {
             $query = [];
@@ -384,7 +517,7 @@ class WebOperacionesTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
-                && (string) ($query['incluir_inactivos'] ?? '') === '1'
+                && ! isset($query['estado'], $query['incluir_inactivos'])
                 && (string) ($query['per_page'] ?? '') === '100'
                 && (string) ($query['page'] ?? '') === '1';
         });
@@ -393,7 +526,16 @@ class WebOperacionesTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
-                && (string) ($query['incluir_inactivos'] ?? '') === '1'
+                && ($query['estado'] ?? null) === 'inactivos'
+                && (string) ($query['per_page'] ?? '') === '100'
+                && (string) ($query['page'] ?? '') === '1';
+        });
+        Http::assertSent(function (Request $request) {
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/api/vehiculos')
+                && ! isset($query['estado'], $query['incluir_inactivos'])
                 && (string) ($query['per_page'] ?? '') === '100'
                 && (string) ($query['page'] ?? '') === '2';
         });
