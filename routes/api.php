@@ -71,6 +71,7 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
         Route::apiResource('gasolineras', GasolineraController::class)->only(['store', 'update', 'destroy']);
         Route::post('ordenes', [OrdenController::class, 'store']); // asignar montos y generar la orden
         Route::post('ordenes/estimar', [OrdenController::class, 'estimar']);
+        Route::put('ordenes/{id}', [OrdenController::class, 'update']); // corregir una orden en curso
         Route::post('ordenes/{id}/rehabilitar', [OrdenController::class, 'rehabilitar']);
         Route::post('solicitudes/{id}/rechazar', [SolicitudController::class, 'rechazar']); // rechazar solicitud pendiente
     });

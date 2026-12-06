@@ -4,17 +4,23 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Support\FechaHonduras;
-use App\Models\{DetalleOrden, Evidencia, Gasolinera, Orden, Solicitud};
+use App\Models\{Auditoria, DetalleOrden, Evidencia, Gasolinera, Orden, Solicitud};
 use App\Models\Vehiculo;
 use App\Notifications\{OrdenAsignada, OrdenCompletada};
+use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use App\Support\EstimadorCombustible;
 
 class OrdenController extends Controller
 {
+    // Estados en los que el admin todavía puede corregir una orden. Las vencidas se
+    // rehabilitan y las completadas ya tienen evidencia: sirven de respaldo del gasto.
+    private const ESTADOS_EDITABLES = ['pendiente'];
+
     // Códigos QR incorrectos seguidos antes de bloquear el escaneo, y duración del bloqueo
     private const MAX_FALLOS_QR = 5;
     private const BLOQUEO_QR_SEGUNDOS = 900;
@@ -236,6 +242,173 @@ class OrdenController extends Controller
             'detalles.vehiculo',
             'gasolinera',
             'conductor.usuario',
+        ]));
+    }
+
+    // El admin corrige una orden pendiente (antes de que el conductor la abra). Todo es opcional: solo se cambia lo que viene.
+    //  - gasolinera_id / es_foranea: la foránea siempre usa la gasolinera Foránea.
+    //  - horas_vigencia: el plazo cuenta desde fecha_asignacion.
+    //  - detalles: líneas por su id (no se agregan ni se quitan); monto, vehículo (líneas de
+    //    vehículo) y descripcion_mgp (líneas MGP). Si cambia el monto o el vehículo se recalcula
+    //    la estimación con el precio de la fecha de la orden, no con el de hoy.
+    public function update(Request $request, string $id)
+    {
+        $datos = $request->validate([
+            'gasolinera_id'              => 'sometimes|integer|exists:gasolineras,id',
+            'es_foranea'                 => 'sometimes|boolean',
+            'horas_vigencia'             => 'sometimes|integer|between:1,3',
+            'detalles'                   => 'sometimes|array|min:1|max:2',
+            'detalles.*.id'              => 'required|integer|distinct',
+            'detalles.*.monto'           => 'sometimes|numeric|min:0.01|max:' . $this->montoMaximo(),
+            'detalles.*.vehiculo_id'     => 'sometimes|integer|exists:vehiculos,id',
+            'detalles.*.descripcion_mgp' => 'sometimes|string|min:3|max:150',
+        ], $this->mensajesMonto('detalles.*.monto') + [
+            'detalles.*.descripcion_mgp.min' => ReglasEntrada::MENSAJES['descripcion_mgp.min'],
+        ]);
+
+        Orden::marcarVencidas(); // una orden que ya venció no se puede editar
+
+        $auditoria = null;
+
+        $orden = DB::transaction(function () use ($datos, $id, &$auditoria) {
+            $orden = Orden::lockForUpdate()->with(['detalles.vehiculo', 'solicitud'])->findOrFail($id);
+
+            abort_unless(
+                in_array($orden->estado, self::ESTADOS_EDITABLES, true),
+                422,
+                'Solo se pueden editar órdenes pendientes. Las abiertas ya las trabaja el conductor, las vencidas se rehabilitan y las completadas no se modifican.'
+            );
+
+            $solicitud = $orden->solicitud;
+            $esForanea = (bool) ($datos['es_foranea'] ?? $solicitud->es_foranea);
+            $cambiaForanea = $esForanea !== (bool) $solicitud->es_foranea;
+
+            $antes = [
+                'gasolinera_id'  => $orden->gasolinera_id,
+                'horas_vigencia' => $orden->horas_vigencia,
+                'es_foranea'     => (bool) $solicitud->es_foranea,
+            ];
+            $cambios = [];
+
+            // Gasolinera
+            if ($esForanea && isset($datos['gasolinera_id'])) {
+                throw ValidationException::withMessages([
+                    'gasolinera_id' => ['Una orden foránea siempre usa la gasolinera Foránea.'],
+                ]);
+            }
+
+            if ($esForanea && $cambiaForanea) {
+                $foranea = Gasolinera::where('es_foranea', true)->where('activo', true)->first();
+                abort_unless($foranea, 422, 'La gasolinera Foránea no está configurada.');
+                $cambios['gasolinera_id'] = $foranea->id;
+            } elseif (! $esForanea && isset($datos['gasolinera_id'])) {
+                $gasolinera = Gasolinera::where('activo', true)->find($datos['gasolinera_id']);
+                abort_unless($gasolinera, 422, 'La gasolinera no está disponible.');
+                $cambios['gasolinera_id'] = $gasolinera->id;
+            } elseif (! $esForanea && $cambiaForanea) {
+                abort(422, 'Indica la gasolinera: la orden dejó de ser foránea.');
+            }
+
+            // Vigencia
+            if (isset($datos['horas_vigencia']) && (int) $datos['horas_vigencia'] !== (int) $orden->horas_vigencia) {
+                $vence = $orden->fecha_asignacion->copy()->addHours((int) $datos['horas_vigencia']);
+                abort_unless($vence->isFuture(), 422, 'Con esa vigencia la orden ya estaría vencida.');
+
+                $cambios['horas_vigencia'] = (int) $datos['horas_vigencia'];
+                $cambios['vence_asignacion'] = $vence;
+            }
+
+            // Líneas
+            $cambiosLineas = [];
+            foreach ($datos['detalles'] ?? [] as $entrada) {
+                $linea = $orden->detalles->firstWhere('id', $entrada['id']);
+                if (! $linea) {
+                    throw ValidationException::withMessages([
+                        'detalles' => ["La línea {$entrada['id']} no pertenece a esta orden."],
+                    ]);
+                }
+
+                $lineaAntes = $linea->only(['monto', 'vehiculo_id', 'descripcion_mgp']);
+                $nuevos = [];
+                $vehiculo = $linea->vehiculo;
+
+                if (array_key_exists('vehiculo_id', $entrada)) {
+                    if ($linea->tipo_destino !== 'vehiculo') {
+                        throw ValidationException::withMessages(['detalles' => ['Una línea MGP no lleva vehículo.']]);
+                    }
+                    $vehiculo = Vehiculo::where('activo', true)->find($entrada['vehiculo_id']);
+                    abort_unless($vehiculo, 422, 'El vehículo no está activo.');
+
+                    $nuevos['vehiculo_id'] = $vehiculo->id;
+                    $nuevos['tipo_combustible'] = $vehiculo->tipo_combustible ?: 'diesel';
+                }
+
+                if (array_key_exists('descripcion_mgp', $entrada)) {
+                    if ($linea->tipo_destino !== 'mgp') {
+                        throw ValidationException::withMessages(['detalles' => ['Una línea de vehículo no lleva descripción MGP.']]);
+                    }
+                    $nuevos['descripcion_mgp'] = $entrada['descripcion_mgp'];
+                }
+
+                if (array_key_exists('monto', $entrada)) {
+                    $nuevos['monto'] = $entrada['monto'];
+                }
+
+                if (isset($nuevos['monto']) || isset($nuevos['vehiculo_id'])) {
+                    $campos = ['combustible_precio', 'ciudad_precio', 'precio_galon', 'precio_vigente_desde', 'galones_estimados', 'km_estimados'];
+                    $estimacion = EstimadorCombustible::calcular(
+                        (float) ($nuevos['monto'] ?? $linea->monto),
+                        EstimadorCombustible::clavePrecio($nuevos['tipo_combustible'] ?? $linea->tipo_combustible),
+                        $vehiculo,
+                        $linea->ciudad_precio,
+                        $orden->fecha_asignacion
+                    );
+
+                    // Sin precio no se deja una estimación vieja que ya no corresponde al monto
+                    $nuevos += $estimacion
+                        ? array_intersect_key($estimacion, array_flip($campos))
+                        : array_fill_keys($campos, null);
+                }
+
+                if ($nuevos) {
+                    $linea->update($nuevos);
+                }
+
+                $diferencias = Auditoria::diferencias($lineaAntes, $linea->only(array_keys($lineaAntes)));
+                if ($diferencias) {
+                    $cambiosLineas[$linea->id] = $diferencias;
+                }
+            }
+
+            if ($cambiaForanea) {
+                $solicitud->update(['es_foranea' => $esForanea]);
+            }
+            if ($cambios) {
+                $orden->update($cambios);
+            }
+
+            $registro = array_filter([
+                'orden' => Auditoria::diferencias($antes, [
+                    'gasolinera_id'  => $orden->gasolinera_id,
+                    'horas_vigencia' => $orden->horas_vigencia,
+                    'es_foranea'     => $esForanea,
+                ]),
+                'lineas' => $cambiosLineas,
+            ]);
+
+            // Se registra después de confirmar la transacción: si el registro fallara,
+            // no debe dejar la edición a medias ni invalidar la transacción.
+            $auditoria = $registro ? ['estado' => $orden->estado] + $registro : null;
+
+            return $orden;
+        });
+
+        if ($auditoria) {
+            Auditoria::registrar('orden.editada', $orden, $auditoria);
+        }
+
+        return response()->json($orden->fresh([
+            'conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias',
         ]));
     }
 
