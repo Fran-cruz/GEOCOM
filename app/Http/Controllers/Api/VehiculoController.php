@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Support\ReglasEntrada;
+use App\Models\Auditoria;
 use App\Models\Vehiculo;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -11,10 +12,21 @@ use Illuminate\Support\Facades\Storage;
 
 class VehiculoController extends Controller
 {
-    // Solo vehículos activos, ordenados por placa
-    public function index()
+    // Por defecto solo vehículos activos, ordenados por placa.
+    // Admin y contabilidad pueden pedir ?estado=inactivos o ?estado=todos
+    // para ver los desactivados (y reactivarlos). El conductor siempre ve solo activos.
+    public function index(Request $request)
     {
-        return Vehiculo::where('activo', true)->orderBy('placa')->paginate(30);
+        $consulta = Vehiculo::orderBy('placa');
+        $estado = $request->user()->can('consulta') ? $request->query('estado') : null;
+
+        match ($estado) {
+            'todos'     => null,
+            'inactivos' => $consulta->where('activo', false),
+            default     => $consulta->where('activo', true),
+        };
+
+        return $consulta->paginate(30);
     }
 
     public function store(Request $request)
@@ -56,7 +68,16 @@ class VehiculoController extends Controller
             'activo'           => 'sometimes|boolean',
         ], ReglasEntrada::MENSAJES);
 
+        $antes = $vehiculo->only(array_keys($datos));
         $vehiculo->update($datos);
+
+        $cambios = Auditoria::diferencias($antes, $vehiculo->only(array_keys($datos)));
+        if ($cambios) {
+            $accion = array_key_exists('activo', $cambios)
+                ? ($vehiculo->activo ? 'vehiculo.reactivado' : 'vehiculo.desactivado')
+                : 'vehiculo.editado';
+            Auditoria::registrar($accion, $vehiculo, ['cambios' => $cambios]);
+        }
 
         return $vehiculo;
     }
@@ -64,9 +85,23 @@ class VehiculoController extends Controller
     // No se borra: se desactiva para conservar el historial de órdenes
     public function destroy(string $id)
     {
-        Vehiculo::findOrFail($id)->update(['activo' => false]);
+        $vehiculo = Vehiculo::findOrFail($id);
+        $vehiculo->update(['activo' => false]);
+
+        Auditoria::registrar('vehiculo.desactivado', $vehiculo);
 
         return response()->noContent();
+    }
+
+    // Vuelve a activar un vehículo desactivado
+    public function reactivar(string $id)
+    {
+        $vehiculo = Vehiculo::findOrFail($id);
+        $vehiculo->update(['activo' => true]);
+
+        Auditoria::registrar('vehiculo.reactivado', $vehiculo);
+
+        return $vehiculo;
     }
 
     // Sube o reemplaza la foto del vehículo (multipart, campo "foto").
