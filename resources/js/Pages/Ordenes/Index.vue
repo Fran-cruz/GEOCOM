@@ -170,6 +170,7 @@ const form = useForm({
     password: '',
 });
 const confirmationVisible = ref(false);
+const passwordInputUnlocked = ref(false);
 const estimates = reactive([]);
 const estimateTimers = new Map();
 const estimateVersions = new Map();
@@ -362,6 +363,7 @@ const openForm = () => {
 const closeForm = () => {
     formVisible.value = false;
     confirmationVisible.value = false;
+    passwordInputUnlocked.value = false;
     clearEstimates();
     form.reset();
     form.clearErrors();
@@ -466,6 +468,7 @@ const submitForm = () => {
     }
     form.clearErrors('readiness', 'password');
     form.password = '';
+    passwordInputUnlocked.value = false;
     confirmationVisible.value = true;
 };
 
@@ -473,6 +476,7 @@ const cancelConfirmation = () => {
     if (form.processing) return;
     confirmationVisible.value = false;
     form.password = '';
+    passwordInputUnlocked.value = false;
     form.clearErrors('password');
 };
 
@@ -489,6 +493,7 @@ const confirmEmission = () => {
         onSuccess: closeForm,
         onError: (errors) => {
             form.password = '';
+            passwordInputUnlocked.value = false;
             if (!errors.password) {
                 confirmationVisible.value = false;
             }
@@ -928,13 +933,19 @@ onMounted(() => {
                     <label for="orden-password" class="mt-5 block text-sm font-semibold text-[#24212D]">Contraseña actual</label>
                     <input
                         id="orden-password"
+                        name="order-confirmation-password"
                         v-model="form.password"
                         type="password"
                         required
-                        autocomplete="current-password"
+                        autocomplete="off"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        data-bwignore="true"
+                        :readonly="!passwordInputUnlocked"
                         :disabled="form.processing"
                         :aria-invalid="Boolean(form.errors.password)"
                         class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] px-3.5 py-3 text-sm text-[#24212D] outline-none focus:border-[#6042A6] focus:ring-2 focus:ring-[#6042A6]/15 disabled:bg-slate-100"
+                        @focus="passwordInputUnlocked = true"
                         @input="form.clearErrors('password')"
                     >
                     <p v-if="form.errors.password" class="mt-1.5 text-sm text-red-600" role="alert">{{ form.errors.password }}</p>
