@@ -312,11 +312,10 @@ watch(currentPath, closeMobileMenu);
                 <div v-if="showSuccessFlash || flash.error" class="mb-6 space-y-3">
                     <div
                         v-if="showSuccessFlash"
-                        class="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-base text-emerald-800"
+                        class="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-base text-emerald-800"
                         role="status"
                     >
-                        <span class="font-semibold">Listo</span>
-                        <span>{{ flash.success }}</span>
+                        <span><span class="font-semibold">Listo</span> {{ flash.success }}</span>
                     </div>
                     <div
                         v-if="flash.error"
@@ -367,7 +366,7 @@ watch(currentPath, closeMobileMenu);
                     <form class="space-y-4" aria-labelledby="profile-data-title" @submit.prevent="saveProfile">
                         <div>
                             <h3 id="profile-data-title" class="text-base font-semibold text-[#24212D]">Mi perfil</h3>
-                            <p class="mt-1 text-sm text-[#706A7A]">Los cambios se guardan en tu cuenta de GEOCOM.</p>
+                            <p class="mt-1 text-sm text-[#706A7A]">Los cambios se guardan en tu cuenta de GESTCOM.</p>
                         </div>
                         <div class="grid gap-4 sm:grid-cols-2">
                             <label class="text-sm font-medium text-[#24212D]">
@@ -384,7 +383,7 @@ watch(currentPath, closeMobileMenu);
                                 Número de teléfono
                                 <input v-model="profileForm.telefono" type="tel" maxlength="20" :disabled="!canEditPhone" autocomplete="tel" class="mt-1.5 w-full rounded-lg border border-[#E5E0EB] px-3 py-2.5 text-sm outline-none focus:border-[#6042A6] disabled:bg-slate-100 disabled:text-slate-500">
                                 <span v-if="profileForm.errors.telefono" class="mt-1 block text-xs text-rose-700">{{ profileForm.errors.telefono }}</span>
-                                <span v-if="!canEditPhone" class="mt-1 block text-xs text-[#706A7A]">GEOCOM solo permite editar el teléfono de perfiles con ficha de conductor.</span>
+                                <span v-if="!canEditPhone" class="mt-1 block text-xs text-[#706A7A]">GESTCOM solo permite editar el teléfono de perfiles con ficha de conductor.</span>
                             </label>
                             <label v-if="emailChanged" class="text-sm font-medium text-[#24212D]">
                                 Contraseña actual para confirmar el cambio de correo

@@ -71,7 +71,7 @@ class ConductorWebController extends Controller
         ]);
         $api->post('/conductores', $data);
 
-        return back()->with('success', 'El conductor fue creado en GEOCOM.');
+        return back()->with('success', 'El conductor fue creado en GESTCOM.');
     }
 
     public function update(Request $request, string $id, GeocomApiClient $api)
@@ -86,13 +86,13 @@ class ConductorWebController extends Controller
         ]);
         $api->put("/conductores/{$id}", $data);
 
-        return back()->with('success', 'El conductor fue actualizado en GEOCOM.');
+        return back()->with('success', 'El conductor fue actualizado en GESTCOM.');
     }
 
     public function destroy(string $id, GeocomApiClient $api)
     {
         $api->delete("/conductores/{$id}");
 
-        return back()->with('success', 'El conductor fue desactivado en GEOCOM.');
+        return back()->with('success', 'El conductor fue desactivado en GESTCOM.');
     }
 }

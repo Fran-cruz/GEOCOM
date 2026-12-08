@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Reporte de órdenes GEOCOM</title>
+    <title>Reporte de órdenes GESTCOM</title>
     <style>
         @page { margin: 28px 30px 36px; }
         body { color: #172033; font-family: DejaVu Sans, sans-serif; font-size: 9px; }
@@ -37,7 +37,7 @@
 </head>
 <body>
     <header class="header">
-        <div class="brand">GEOCOM</div>
+        <div class="brand">GESTCOM</div>
         <div class="subtitle">Gestión de operaciones y combustible</div>
         <h1 class="report-title">Reporte de órdenes y consumos</h1>
     </header>
@@ -210,6 +210,6 @@
     </table>
 
     <p class="note">El monto real conciliado incluye solo detalles cerrados contablemente; los detalles sin cierre se muestran como —. Las cantidades de combustible son estimaciones con la tarifa almacenada o vigente aplicable, no lecturas del odómetro.</p>
-    <footer class="footer">GEOCOM · Reporte generado por el Portal Web</footer>
+    <footer class="footer">GESTCOM · Reporte generado por el Portal Web</footer>
 </body>
 </html>

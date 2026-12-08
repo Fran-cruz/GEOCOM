@@ -181,7 +181,7 @@ class ReporteWebController extends Controller
         ], fn ($value) => $value !== null && $value !== '');
         $reportMetadata = 'Generado: '.now()->format('d/m/Y H:i').' | Exportado por: '.$request->user()->name.' ('.$request->user()->email.')';
         $summaryRows = [
-            ['GEOCOM'],
+            ['GESTCOM'],
             ['Gestión de operaciones y combustible'],
             ['Reporte de órdenes y consumos'],
             ['Generado / Exportado por', $reportMetadata],

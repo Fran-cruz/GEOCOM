@@ -99,6 +99,19 @@ class ApiWorkflowTest extends TestCase
             ]],
         ];
 
+        $this->postJson('/api/ordenes', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('password');
+        $this->postJson('/api/ordenes', [...$payload, 'password' => 'incorrecta'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.password.0', 'La contraseña es incorrecta');
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'estado' => 'pendiente',
+        ]);
+        $this->assertDatabaseMissing('ordenes', ['solicitud_id' => $solicitud->id]);
+
+        $payload['password'] = self::PASSWORD;
         $destinoIncorrecto = $payload;
         $destinoIncorrecto['detalles'] = [[
             'tipo_destino' => 'mgp',

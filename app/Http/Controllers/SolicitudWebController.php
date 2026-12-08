@@ -100,6 +100,7 @@ class SolicitudWebController extends Controller
             'ordenCreada' => $request->session()->get('order_created_solicitud_id')
                 ? [
                     'id' => $request->session()->get('order_created_id'),
+                    'numero_orden' => $request->session()->get('order_created_numero'),
                     'solicitud_id' => $request->session()->get('order_created_solicitud_id'),
                 ]
                 : null,
@@ -110,6 +111,6 @@ class SolicitudWebController extends Controller
     {
         $api->post("/solicitudes/{$id}/rechazar");
 
-        return back()->with('success', 'La solicitud fue rechazada en GEOCOM.');
+        return back()->with('success', 'La solicitud fue rechazada en GESTCOM.');
     }
 }

@@ -1,6 +1,6 @@
 <script setup>
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import Pagination from '@/Components/Pagination.vue';
 import QrCode from '@/Components/QrCode.vue';
@@ -10,6 +10,10 @@ const props = defineProps({
     gasolineras: {
         type: Object,
         required: true,
+    },
+    codigosQr: {
+        type: Array,
+        default: () => [],
     },
 });
 
@@ -66,6 +70,41 @@ const form = useForm({
     direccion: '',
     codigo_qr: '',
 });
+
+const normalizeQrSegment = (value) => value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+const generateQrCode = () => {
+    const nombre = normalizeQrSegment(form.nombre);
+    if (!nombre) return '';
+
+    const direccion = normalizeQrSegment(form.direccion);
+    const prefix = ['QR', nombre, direccion].filter(Boolean).join('-');
+    const existingCodes = new Set(props.codigosQr.map((codigo) => String(codigo).trim().toUpperCase()));
+    let consecutivo = 1;
+    let codigo;
+
+    do {
+        codigo = `${prefix}-${String(consecutivo).padStart(3, '0')}`;
+        consecutivo += 1;
+    } while (existingCodes.has(codigo));
+
+    return codigo;
+};
+
+watch(
+    [() => form.nombre, () => form.direccion],
+    () => {
+        if (!editingGasolinera.value) {
+            form.codigo_qr = generateQrCode();
+        }
+    },
+);
 
 const closeForm = () => {
     formVisible.value = false;

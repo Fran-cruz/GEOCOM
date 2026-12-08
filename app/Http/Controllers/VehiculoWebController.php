@@ -130,15 +130,15 @@ class VehiculoWebController extends Controller
             $vehicle = GeocomApiData::value($response->json());
             $vehicleId = $vehicle['id'] ?? null;
             if (! $vehicleId) {
-                throw new RuntimeException('GEOCOM no devolvió el identificador del vehículo creado; no se pudo asociar la fotografía.');
+                throw new RuntimeException('GESTCOM no devolvió el identificador del vehículo creado; no se pudo asociar la fotografía.');
             }
 
             $api->post("/vehiculos/{$vehicleId}/foto", ['foto' => $photo], true);
         }
 
         return back()->with('success', $photo
-            ? 'El vehículo y su fotografía fueron creados en GEOCOM.'
-            : 'El vehículo fue creado en GEOCOM.');
+            ? 'El vehículo y su fotografía fueron creados en GESTCOM.'
+            : 'El vehículo fue creado en GESTCOM.');
     }
 
     public function update(Request $request, string $id, GeocomApiClient $api)
@@ -165,15 +165,15 @@ class VehiculoWebController extends Controller
         }
 
         return back()->with('success', $photo
-            ? 'El vehículo y su fotografía fueron actualizados en GEOCOM.'
-            : 'El vehículo fue actualizado en GEOCOM.');
+            ? 'El vehículo y su fotografía fueron actualizados en GESTCOM.'
+            : 'El vehículo fue actualizado en GESTCOM.');
     }
 
     public function destroy(string $id, GeocomApiClient $api)
     {
         $api->delete("/vehiculos/{$id}");
 
-        return back()->with('success', 'El vehículo fue desactivado en GEOCOM.');
+        return back()->with('success', 'El vehículo fue desactivado en GESTCOM.');
     }
 
     public function subirFoto(Request $request, string $id, GeocomApiClient $api)
@@ -181,7 +181,7 @@ class VehiculoWebController extends Controller
         $request->validate(['foto' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120']]);
         $api->post("/vehiculos/{$id}/foto", ['foto' => $request->file('foto')], true);
 
-        return back()->with('success', 'La fotografía del vehículo se subió a GEOCOM.');
+        return back()->with('success', 'La fotografía del vehículo se subió a GESTCOM.');
     }
 
     public function verFoto(string $id, GeocomApiClient $api)

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\GeocomApiClient;
 use App\Support\GeocomApiData;
 use App\Support\OrdenAuditoriaJson;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -168,6 +169,7 @@ class OrdenWebController extends Controller
             'gasolinera_id' => ['nullable', 'integer'],
             'ciudad' => ['required', 'in:tegucigalpa,san_pedro_sula'],
             'return_to' => ['nullable', 'in:solicitudes'],
+            'password' => ['required', 'string'],
             'horas_vigencia' => ['required', 'integer', 'between:1,3'],
             'detalles' => ['required', 'array', 'min:1', 'max:2'],
             'detalles.*.tipo_destino' => ['required', 'in:vehiculo,mgp'],
@@ -180,20 +182,22 @@ class OrdenWebController extends Controller
         $response = $api->post('/ordenes', $data);
 
         if ($returnTo === 'solicitudes') {
-            $order = GeocomApiData::value($response->json());
-            $orderId = $order['id'] ?? $order['orden']['id'] ?? null;
+            $order = GeocomApiData::unwrap($response->json());
+            $orderId = $order['id'] ?? null;
             $redirect = redirect('/solicitudes')
-                ->with('success', 'La solicitud fue aprobada y la orden se creó en GEOCOM.')
                 ->with('order_created_solicitud_id', $data['solicitud_id']);
 
-            if ($orderId) {
+            if ((is_int($orderId) || is_string($orderId)) && trim((string) $orderId) !== '') {
                 $redirect->with('order_created_id', $orderId);
+                if (filled($order['numero_orden'] ?? null)) {
+                    $redirect->with('order_created_numero', $order['numero_orden']);
+                }
             }
 
             return $redirect;
         }
 
-        return back()->with('success', 'La orden fue creada en GEOCOM y quedó vinculada a la solicitud.');
+        return back()->with('success', 'La orden fue creada en GESTCOM y quedó vinculada a la solicitud.');
     }
 
     public function estimar(Request $request, GeocomApiClient $api)
@@ -222,7 +226,7 @@ class OrdenWebController extends Controller
         ]);
         $api->post("/ordenes/{$id}/rehabilitar", $data);
 
-        return back()->with('success', 'La orden fue rehabilitada en GEOCOM.');
+        return back()->with('success', 'La orden fue rehabilitada en GESTCOM.');
     }
 
     public function update(Request $request, int $id, GeocomApiClient $api, OrdenAuditoriaJson $auditStore)
@@ -348,7 +352,17 @@ class OrdenWebController extends Controller
 
     public function show(string $id, GeocomApiClient $api, OrdenAuditoriaJson $auditStore)
     {
-        $order = GeocomApiData::unwrap($api->get("/ordenes/{$id}")->json());
+        try {
+            $order = GeocomApiData::unwrap($api->get("/ordenes/{$id}")->json());
+        } catch (RequestException $exception) {
+            if ($exception->response->status() === 404) {
+                return response()->view('errors.order-not-found', [
+                    'message' => 'La orden solicitada no existe en GESTCOM.',
+                ], 404);
+            }
+
+            throw $exception;
+        }
         $orders = GeocomApiData::list($api->get('/ordenes', ['per_page' => 100])->json());
         $listedOrder = collect($orders)->first(
             fn ($candidate) => (string) ($candidate['id'] ?? '') === (string) $id

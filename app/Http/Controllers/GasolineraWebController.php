@@ -19,6 +19,11 @@ class GasolineraWebController extends Controller
                 ])->json(),
                 30
             ),
+            'codigosQr' => collect(GeocomApiData::allRecords($api, '/gasolineras', ['per_page' => 100]))
+                ->pluck('codigo_qr')
+                ->filter(fn ($codigo) => is_string($codigo) && trim($codigo) !== '')
+                ->values()
+                ->all(),
         ]);
     }
 
@@ -32,7 +37,7 @@ class GasolineraWebController extends Controller
         ]);
         $api->post('/gasolineras', $data);
 
-        return back()->with('success', 'La gasolinera fue creada en GEOCOM.');
+        return back()->with('success', 'La gasolinera fue creada en GESTCOM.');
     }
 
     public function update(Request $request, string $id, GeocomApiClient $api)
@@ -46,13 +51,13 @@ class GasolineraWebController extends Controller
         ]);
         $api->put("/gasolineras/{$id}", $data);
 
-        return back()->with('success', 'La gasolinera fue actualizada en GEOCOM.');
+        return back()->with('success', 'La gasolinera fue actualizada en GESTCOM.');
     }
 
     public function destroy(string $id, GeocomApiClient $api)
     {
         $api->delete("/gasolineras/{$id}");
 
-        return back()->with('success', 'La gasolinera fue desactivada en GEOCOM.');
+        return back()->with('success', 'La gasolinera fue desactivada en GESTCOM.');
     }
 }

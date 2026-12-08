@@ -72,6 +72,7 @@ class OrdenController extends Controller
             'solicitud_id'               => 'required|exists:solicitudes,id',
             'gasolinera_id'              => 'nullable|exists:gasolineras,id',
             'ciudad'                     => 'nullable|in:tegucigalpa,san_pedro_sula',
+            'password'                   => 'required|string',
             'horas_vigencia'             => 'required|integer|between:1,3',
             'detalles'                   => 'required|array|min:1|max:2', // máx. una línea de vehículo y una de MGP
             'detalles.*.tipo_destino'    => 'required|in:vehiculo,mgp',
@@ -79,6 +80,13 @@ class OrdenController extends Controller
             'detalles.*.descripcion_mgp' => 'required_if:detalles.*.tipo_destino,mgp|nullable|string|max:150',
             'detalles.*.monto'           => 'required|numeric|min:0.01|max:99999999.99',
         ]);
+
+        if (! Hash::check($datos['password'], $request->user()->password)) {
+            throw ValidationException::withMessages([
+                'password' => 'La contraseña es incorrecta',
+            ]);
+        }
+        unset($datos['password']);
 
         $destinos = array_column($datos['detalles'], 'tipo_destino');
         if (count($destinos) !== count(array_unique($destinos))) {

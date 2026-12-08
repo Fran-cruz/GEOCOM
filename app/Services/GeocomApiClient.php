@@ -45,7 +45,7 @@ class GeocomApiClient
     ): Response {
         $baseUrl = rtrim((string) config('services.geocom.api_url'), '/');
         if ($baseUrl === '') {
-            throw new \RuntimeException('GEOCOM_API_URL no está configurada.');
+            throw new \RuntimeException('La URL de la API de GESTCOM no está configurada.');
         }
 
         $request = Http::acceptJson()->timeout(20);
@@ -55,7 +55,7 @@ class GeocomApiClient
         } elseif ($authenticated) {
             session()->invalidate();
             session()->regenerateToken();
-            throw new AuthenticationException('La sesión de GEOCOM no está disponible. Inicia sesión nuevamente.');
+            throw new AuthenticationException('La sesión de GESTCOM no está disponible. Inicia sesión nuevamente.');
         }
 
         $url = $baseUrl.'/'.ltrim($path, '/');

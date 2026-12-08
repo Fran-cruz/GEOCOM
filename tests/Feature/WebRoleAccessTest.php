@@ -26,7 +26,7 @@ class WebRoleAccessTest extends TestCase
             'password' => 'remote-password',
         ])->assertRedirect('/dashboard')
             ->assertSessionHas('geocom_api_token', 'fake-sanctum-token')
-            ->assertSessionHas('success', 'Bienvenido a GEOCOM, Portal Admin.')
+            ->assertSessionHas('success', 'Bienvenido a GESTCOM, Portal Admin.')
             ->assertSessionHas('geocom_api_user.roles.0.nombre', 'admin');
 
         $this->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -67,7 +67,7 @@ class WebRoleAccessTest extends TestCase
             'password' => 'remote-password',
         ])->assertRedirect('/login')
             ->assertSessionHasErrors([
-                'email' => 'No se pudo conectar con GEOCOM. Verifica tu conexión e inténtalo de nuevo.',
+                'email' => 'No se pudo conectar con GESTCOM. Verifica tu conexión e inténtalo de nuevo.',
             ]);
     }
 
@@ -79,7 +79,7 @@ class WebRoleAccessTest extends TestCase
         $this->signInToPortal();
 
         $this->post('/logout')->assertRedirect('/login')
-            ->assertSessionHas('error', 'Tu sesión local se cerró, pero GEOCOM no confirmó el cierre remoto.');
+            ->assertSessionHas('error', 'Tu sesión local se cerró, pero GESTCOM no confirmó el cierre remoto.');
 
         $this->assertGuest('web');
     }

@@ -43,12 +43,12 @@ class AuthWebController extends Controller
         } catch (ConnectionException $exception) {
             report($exception);
 
-            return back()->withErrors(['email' => 'No se pudo conectar con GEOCOM. Verifica tu conexión e inténtalo de nuevo.'])
+            return back()->withErrors(['email' => 'No se pudo conectar con GESTCOM. Verifica tu conexión e inténtalo de nuevo.'])
                 ->onlyInput('email');
         } catch (RequestException $exception) {
             report($exception);
 
-            return back()->withErrors(['api' => 'GEOCOM no pudo completar el inicio de sesión. Inténtalo de nuevo más tarde.'])
+            return back()->withErrors(['api' => 'GESTCOM no pudo completar el inicio de sesión. Inténtalo de nuevo más tarde.'])
                 ->onlyInput('email');
         } catch (ValidationException $exception) {
             $errors = [];
@@ -78,7 +78,7 @@ class AuthWebController extends Controller
         $user = $payload['user'] ?? $payload['usuario'] ?? $payload['data']['user'] ?? $payload['data']['usuario'] ?? null;
         $token = $payload['token'] ?? $payload['access_token'] ?? $payload['data']['token'] ?? null;
         if (! is_array($user) || ! $token) {
-            return back()->withErrors(['email' => 'GEOCOM respondió sin los datos de sesión esperados.'])->onlyInput('email');
+            return back()->withErrors(['email' => 'GESTCOM respondió sin los datos de sesión esperados.'])->onlyInput('email');
         }
 
         $request->session()->regenerate();
@@ -103,7 +103,7 @@ class AuthWebController extends Controller
             report($exception);
             $request->session()->forget('geocom_api_token');
 
-            return back()->withErrors(['api' => 'No se pudo verificar tu perfil en GEOCOM. Inténtalo de nuevo.'])
+            return back()->withErrors(['api' => 'No se pudo verificar tu perfil en GESTCOM. Inténtalo de nuevo.'])
                 ->onlyInput('email');
         }
         if (is_array($profile)) {
@@ -127,7 +127,7 @@ class AuthWebController extends Controller
         ]);
         Auth::login(new GeocomUser($user));
 
-        return redirect('/dashboard')->with('success', 'Bienvenido a GEOCOM, '.$user['name'].'.');
+        return redirect('/dashboard')->with('success', 'Bienvenido a GESTCOM, '.$user['name'].'.');
     }
 
     public function logout(Request $request, GeocomApiClient $api)
@@ -152,7 +152,7 @@ class AuthWebController extends Controller
 
         return $logoutConfirmed
             ? redirect('/login')->with('success', 'Tu sesión se cerró correctamente.')
-            : redirect('/login')->with('error', 'Tu sesión local se cerró, pero GEOCOM no confirmó el cierre remoto.');
+            : redirect('/login')->with('error', 'Tu sesión local se cerró, pero GESTCOM no confirmó el cierre remoto.');
     }
 
     public function updateProfile(Request $request, GeocomApiClient $api)
@@ -182,21 +182,21 @@ class AuthWebController extends Controller
         } catch (ConnectionException $exception) {
             report($exception);
 
-            return back()->withErrors(['api' => 'No se pudo conectar con GEOCOM. Inténtalo de nuevo.']);
+            return back()->withErrors(['api' => 'No se pudo conectar con GESTCOM. Inténtalo de nuevo.']);
         } catch (RequestException $exception) {
             report($exception);
 
-            return back()->withErrors(['api' => 'GEOCOM no pudo actualizar tu perfil. Inténtalo de nuevo más tarde.']);
+            return back()->withErrors(['api' => 'GESTCOM no pudo actualizar tu perfil. Inténtalo de nuevo más tarde.']);
         }
 
         $profile = $profile['data'] ?? $profile['user'] ?? $profile['usuario'] ?? $profile;
         if (! is_array($profile) || empty($profile['id'])) {
-            return back()->withErrors(['api' => 'GEOCOM respondió sin los datos de perfil esperados.']);
+            return back()->withErrors(['api' => 'GESTCOM respondió sin los datos de perfil esperados.']);
         }
 
         $this->syncSessionUser($profile);
 
-        return back()->with('success', 'Tu perfil se actualizó correctamente en GEOCOM.');
+        return back()->with('success', 'Tu perfil se actualizó correctamente en GESTCOM.');
     }
 
     public function updatePassword(Request $request, GeocomApiClient $api)
@@ -218,14 +218,14 @@ class AuthWebController extends Controller
         } catch (ConnectionException $exception) {
             report($exception);
 
-            return back()->withErrors(['api' => 'No se pudo conectar con GEOCOM. Inténtalo de nuevo.']);
+            return back()->withErrors(['api' => 'No se pudo conectar con GESTCOM. Inténtalo de nuevo.']);
         } catch (RequestException $exception) {
             report($exception);
 
-            return back()->withErrors(['api' => 'GEOCOM no pudo actualizar la contraseña. Inténtalo de nuevo más tarde.']);
+            return back()->withErrors(['api' => 'GESTCOM no pudo actualizar la contraseña. Inténtalo de nuevo más tarde.']);
         }
 
-        return back()->with('success', 'Tu contraseña se actualizó correctamente en GEOCOM.');
+        return back()->with('success', 'Tu contraseña se actualizó correctamente en GESTCOM.');
     }
 
     private function syncSessionUser(array $profile): void

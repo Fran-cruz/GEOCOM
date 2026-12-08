@@ -30,6 +30,7 @@ class WebOperacionesTest extends TestCase
             'gasolinera_id' => 6,
             'ciudad' => 'tegucigalpa',
             'horas_vigencia' => 2,
+            'password' => 'confirmed-password',
             'detalles' => [[
                 'tipo_destino' => 'vehiculo',
                 'vehiculo_id' => 8,
@@ -43,13 +44,14 @@ class WebOperacionesTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->method() === 'POST'
             && str_ends_with($request->url(), '/api/ordenes')
             && $request->hasHeader('Authorization', 'Bearer fake-sanctum-token')
-            && $request['solicitud_id'] === 17);
+            && $request['solicitud_id'] === 17
+            && $request['password'] === 'confirmed-password');
     }
 
     public function test_order_creation_from_a_request_returns_to_requests_with_the_created_order(): void
     {
         $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'ordenes' && $request->method() === 'POST'
-            ? Http::response(['data' => ['id' => 81]], 201)
+            ? Http::response(['data' => ['id' => 81, 'numero_orden' => 'ORD-20261207-A1B2C']], 201)
             : null);
         $this->signInToPortal();
 
@@ -58,6 +60,7 @@ class WebOperacionesTest extends TestCase
             'gasolinera_id' => 6,
             'ciudad' => 'SPS',
             'return_to' => 'solicitudes',
+            'password' => 'confirmed-password',
             'horas_vigencia' => 2,
             'detalles' => [[
                 'tipo_destino' => 'vehiculo',
@@ -65,19 +68,62 @@ class WebOperacionesTest extends TestCase
                 'monto' => 120,
             ]],
         ])->assertRedirect('/solicitudes')
-            ->assertSessionHas('success')
+            ->assertSessionMissing('success')
             ->assertSessionHas('order_created_id', 81)
             ->assertSessionHas('order_created_solicitud_id', 17);
 
         $this->get('/solicitudes')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('ordenCreada.id', 81)
+                ->where('ordenCreada.numero_orden', 'ORD-20261207-A1B2C')
                 ->where('ordenCreada.solicitud_id', 17));
 
         Http::assertSent(fn (Request $request) => $request->method() === 'POST'
             && str_ends_with($request->url(), '/api/ordenes')
             && $request['ciudad'] === 'san_pedro_sula'
+            && $request['password'] === 'confirmed-password'
             && ! array_key_exists('return_to', $request->data()));
+    }
+
+    public function test_missing_order_detail_from_api_returns_a_clear_portal_404(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'ordenes/999'
+            ? Http::response(['message' => 'Not Found'], 404)
+            : null);
+        $this->signInToPortal();
+
+        $this->get('/ordenes/999')
+            ->assertNotFound()
+            ->assertSee('La orden solicitada no existe en GESTCOM.');
+    }
+
+    public function test_order_confirmation_has_no_link_when_api_does_not_return_an_order_id(): void
+    {
+        $this->fakeGeocomApi(fn (Request $request, string $path) => $path === 'ordenes' && $request->method() === 'POST'
+            ? Http::response(['message' => 'Orden creada'], 201)
+            : null);
+        $this->signInToPortal();
+
+        $this->post('/ordenes', [
+            'solicitud_id' => 17,
+            'gasolinera_id' => 6,
+            'ciudad' => 'tegucigalpa',
+            'return_to' => 'solicitudes',
+            'password' => 'confirmed-password',
+            'horas_vigencia' => 2,
+            'detalles' => [[
+                'tipo_destino' => 'vehiculo',
+                'vehiculo_id' => 8,
+                'monto' => 120,
+            ]],
+        ])->assertRedirect('/solicitudes')
+            ->assertSessionMissing('order_created_id')
+            ->assertSessionHas('order_created_solicitud_id', 17);
+
+        $this->get('/solicitudes')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ordenCreada.id', null)
+                ->where('ordenCreada.solicitud_id', 17));
     }
 
     public function test_pending_order_edit_is_sent_to_railway_and_audited_after_success(): void
@@ -911,6 +957,44 @@ class WebOperacionesTest extends TestCase
                     && (string) ($query['page'] ?? '') === $page;
             });
         }
+    }
+
+    public function test_gasolinera_form_receives_qr_codes_from_every_api_page(): void
+    {
+        $this->fakeGeocomApi(function (Request $request, string $path) {
+            if ($path !== 'gasolineras' || $request->method() !== 'GET') {
+                return null;
+            }
+
+            $query = [];
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $page = (int) ($query['page'] ?? 1);
+
+            if ((int) ($query['per_page'] ?? 0) === 30) {
+                return Http::response([
+                    'data' => [],
+                    'current_page' => $page,
+                    'last_page' => 1,
+                    'per_page' => 30,
+                    'total' => 0,
+                ]);
+            }
+
+            return Http::response([
+                'data' => [[
+                    'codigo_qr' => $page === 1 ? 'QR-PUMA-ESTADIO-001' : 'QR-PUMA-ESTADIO-002',
+                ]],
+                'current_page' => $page,
+                'last_page' => 2,
+                'per_page' => 100,
+                'total' => 2,
+            ]);
+        });
+        $this->signInToPortal();
+
+        $this->get('/gasolineras')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('codigosQr', ['QR-PUMA-ESTADIO-001', 'QR-PUMA-ESTADIO-002']));
     }
 
     public function test_report_pdf_applies_order_filters_and_fetches_every_api_page(): void
