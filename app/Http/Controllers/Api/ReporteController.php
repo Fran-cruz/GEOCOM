@@ -144,7 +144,7 @@ class ReporteController extends Controller
         ];
     }
 
-    private function validarFiltros(Request $request): void
+    private function validarFiltros(FiltrosReporte $request): void
     {
         $request->validate([
             'desde' => ['nullable', 'date'],
