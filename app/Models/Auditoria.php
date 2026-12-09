@@ -3,36 +3,45 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 
 class Auditoria extends Model
 {
-    public const UPDATED_AT = null;
-
     protected $table = 'auditorias';
-    protected $fillable = ['user_id', 'accion', 'objeto_tipo', 'objeto_id', 'datos', 'ip'];
-    protected $casts = ['datos' => 'array'];
+    protected $fillable = ['usuario_id', 'accion', 'entidad', 'entidad_id', 'datos_anteriores', 'datos_nuevos', 'motivo', 'ip'];
+    protected $casts = ['datos_anteriores' => 'array', 'datos_nuevos' => 'array'];
 
-    public function usuario() { return $this->belongsTo(User::class, 'user_id'); }
+    public function usuario() { return $this->belongsTo(User::class, 'usuario_id'); }
 
     /**
      * Deja constancia de una acción del usuario autenticado.
      * $datos guarda lo útil para revisar después, por ejemplo ['antes' => [...], 'despues' => [...]].
      * Nunca debe romper la petición: si el registro falla, solo se reporta en el log.
      */
-    public static function registrar(string $accion, ?Model $objeto = null, array $datos = []): void
+    public static function registrar(...$argumentos): self
     {
-        try {
-            static::create([
-                'user_id'     => request()->user()?->id,
-                'accion'      => $accion,
-                'objeto_tipo' => $objeto ? strtolower(class_basename($objeto)) : 'sistema',
-                'objeto_id'   => $objeto?->getKey(),
-                'datos'       => $datos ?: null,
-                'ip'          => request()->ip(),
-            ]);
-        } catch (\Throwable $e) {
-            report($e);
+        if (($argumentos[0] ?? null) instanceof Request) {
+            [$request, $accion, $entidad, $entidadId, $anteriores, $nuevos, $motivo] = array_pad($argumentos, 7, null);
+        } else {
+            [$accion, $objeto, $datos] = array_pad($argumentos, 3, null);
+            $request = request();
+            $entidad = $objeto instanceof Model ? strtolower(class_basename($objeto)) : 'sistema';
+            $entidadId = $objeto instanceof Model ? $objeto->getKey() : null;
+            $anteriores = is_array($datos) ? ($datos['antes'] ?? null) : null;
+            $nuevos = is_array($datos) ? ($datos['despues'] ?? $datos) : null;
+            $motivo = null;
         }
+
+        return static::create([
+            'usuario_id' => $request->user()?->getAuthIdentifier(),
+            'accion' => $accion,
+            'entidad' => $entidad,
+            'entidad_id' => $entidadId,
+            'datos_anteriores' => $anteriores,
+            'datos_nuevos' => $nuevos,
+            'motivo' => $motivo,
+            'ip' => $request->ip(),
+        ]);
     }
 
     /**
