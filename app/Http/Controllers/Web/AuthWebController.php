@@ -36,6 +36,7 @@ class AuthWebController extends Controller
 
         Auth::login($user, true);
         $request->session()->regenerate();
+        $request->session()->put('local_api_token', $user->createToken('web-local')->plainTextToken);
 
         return redirect('/dashboard')->with('success', 'Bienvenido a GESTCOM, '.$user->name.'.');
     }
