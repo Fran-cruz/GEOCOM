@@ -53,6 +53,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('contabilidad', fn (User $usuario) => $usuario->tieneRol('contabilidad'));
         // 'consulta' = solo lectura: admin o contabilidad
         Gate::define('consulta',     fn (User $usuario) => $usuario->tieneRol('admin') || $usuario->tieneRol('contabilidad'));
+        Gate::define('web_consulta', fn (User $usuario) =>
+            $usuario->tieneRol('admin')
+            || $usuario->tieneRol('supervisor')
+            || $usuario->tieneRol('contabilidad')
+        );
+        Gate::define('web_operativo', fn (User $usuario) => $usuario->tieneRol('admin'));
 
         // Escaneo de QR: 10 intentos por minuto por usuario
         RateLimiter::for('escaneo-qr', fn (Request $request) => Limit::perMinute(10)
