@@ -55,7 +55,7 @@ class ReporteRowsSheetExport implements FromCollection, WithHeadings, ShouldAuto
                     $sheet->mergeCells("A1:{$lastColumn}1");
                     $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
                         'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 17],
-                        'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '176B55']],
+                        'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '6042A6']],
                         'alignment' => ['vertical' => 'center'],
                     ]);
                     $sheet->getRowDimension(1)->setRowHeight(29);
@@ -80,15 +80,16 @@ class ReporteRowsSheetExport implements FromCollection, WithHeadings, ShouldAuto
                 foreach ($headerRows as $row) {
                     $sheet->getStyle("A{$row}:{$lastColumn}{$row}")->applyFromArray([
                         'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 9],
-                        'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '176B55']],
+                        'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '6042A6']],
                         'alignment' => ['vertical' => 'center', 'wrapText' => true],
                     ]);
                 }
 
-                foreach ($this->sectionRows() as $row) {
+                $sectionRows = $this->sectionRows();
+                foreach ($sectionRows as $row) {
                     $sheet->getStyle("A{$row}:{$lastColumn}{$row}")->applyFromArray([
-                        'font' => ['bold' => true, 'color' => ['rgb' => '176B55'], 'size' => 11],
-                        'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => 'F1F6F4']],
+                        'font' => ['bold' => true, 'color' => ['rgb' => '342052'], 'size' => 11],
+                        'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => 'EEE7FA']],
                         'borders' => [
                             'bottom' => [
                                 'borderStyle' => 'thin',
@@ -98,8 +99,9 @@ class ReporteRowsSheetExport implements FromCollection, WithHeadings, ShouldAuto
                     ]);
                 }
 
-                for ($row = $firstDataRow; $row <= $lastRow; $row++) {
-                    if (($row - $firstDataRow) % 2 === 1 && ! in_array($row, $headerRows, true)) {
+                $styledRows = [...$headerRows, ...$sectionRows];
+                for ($row = $firstDataRow + 1; $row <= $lastRow; $row += 2) {
+                    if (! in_array($row, $styledRows, true)) {
                         $sheet->getStyle("A{$row}:{$lastColumn}{$row}")
                             ->getFill()->setFillType('solid')->getStartColor()->setRGB('F7F9FB');
                     }
@@ -111,7 +113,7 @@ class ReporteRowsSheetExport implements FromCollection, WithHeadings, ShouldAuto
     private function isTitleRow(): bool
     {
         return count(array_filter($this->headings, fn ($value) => $value !== null && $value !== '')) === 1
-            && str_contains(mb_strtolower((string) ($this->headings[0] ?? '')), 'geocom');
+            && in_array(mb_strtolower((string) ($this->headings[0] ?? '')), ['geocom', 'gestcom'], true);
     }
 
     private function headerRows(): array

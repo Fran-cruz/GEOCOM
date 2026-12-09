@@ -124,8 +124,6 @@ class ReporteWebController extends Controller
         $summaryPayload = GeocomApiData::value($summaryRaw);
         $summary = $summaryPayload['resumen'] ?? $summaryPayload;
         $summary += [
-            'total' => 0,
-            'ordenes_ejecutadas' => 0,
             'monto_total' => 0,
             'monto_contabilizado' => 0,
             'promedio_orden' => 0,
@@ -156,8 +154,9 @@ class ReporteWebController extends Controller
         $orders = $this->normalizePdfOrders($orders);
 
         $summaryMetrics = [
-            ['Órdenes filtradas', $summary['total']],
-            ['Órdenes ejecutadas', $summary['ordenes_ejecutadas']],
+            ['Órdenes filtradas', $summary['total'] ?? count($orders)],
+            ['Órdenes ejecutadas', $summary['ordenes_ejecutadas'] ?? $summary['cantidad_ordenes']
+                ?? ($ordersByState->get('completada', 0) + $ordersByState->get('completada_tarde', 0))],
             ['Monto autorizado ejecutado', $summary['monto_total']],
             ['Monto real conciliado', $summary['monto_contabilizado']],
         ];

@@ -7,30 +7,30 @@
         @page { margin: 28px 30px 36px; }
         body { color: #172033; font-family: DejaVu Sans, sans-serif; font-size: 9px; }
         h1, h2, p { margin: 0; }
-        .header { border-bottom: 3px solid #176b55; margin-bottom: 16px; padding-bottom: 12px; }
-        .brand { color: #176b55; font-size: 19px; font-weight: bold; letter-spacing: 1px; }
+        .header { border-bottom: 3px solid #6042a6; margin-bottom: 16px; padding-bottom: 12px; }
+        .brand { color: #6042a6; font-size: 19px; font-weight: bold; letter-spacing: 1px; }
         .subtitle { color: #5b6575; font-size: 9px; margin-top: 3px; }
         .report-title { color: #172033; font-size: 16px; margin-top: 12px; }
         .metadata { color: #4b5563; line-height: 1.7; margin: 12px 0; }
-        .section-title { border-bottom: 1px solid #d6dce5; color: #176b55; font-size: 11px; margin: 15px 0 7px; padding-bottom: 4px; }
+        .section-title { border-bottom: 1px solid #d6dce5; color: #342052; font-size: 11px; margin: 15px 0 7px; padding-bottom: 4px; }
         .filters { border: 1px solid #d6dce5; border-radius: 3px; padding: 8px; }
         .filter { display: inline-block; margin: 2px 12px 2px 0; }
         .summary { border-collapse: separate; border-spacing: 7px 0; margin: 0 -7px; width: 100%; }
-        .summary td { background: #f1f6f4; border: 1px solid #d9e7e2; padding: 9px; width: 25%; }
+        .summary td { background: #eee7fa; border: 1px solid #d6dce5; padding: 9px; width: 25%; }
         .summary-label { color: #5b6575; display: block; font-size: 8px; text-transform: uppercase; }
-        .summary-value { color: #176b55; display: block; font-size: 15px; font-weight: bold; margin-top: 4px; }
+        .summary-value { color: #342052; display: block; font-size: 15px; font-weight: bold; margin-top: 4px; }
         .states { border-collapse: collapse; margin-top: 8px; width: 100%; }
         .states th, .states td { border: 1px solid #d6dce5; padding: 5px 7px; text-align: left; }
-        .states th { background: #f3f5f8; }
+        .states th { background: #eee7fa; color: #342052; }
         .orders { border-collapse: collapse; table-layout: fixed; width: 100%; }
         .orders th, .orders td { border: 1px solid #d6dce5; overflow-wrap: break-word; padding: 5px; text-align: left; vertical-align: top; }
-        .orders th { background: #176b55; color: #fff; font-size: 8px; }
+        .orders th { background: #6042a6; color: #fff; font-size: 8px; }
         .orders td { font-size: 7.5px; }
         .orders tbody tr:nth-child(even) { background: #f7f9fb; }
         .amount { text-align: right !important; white-space: nowrap; }
         .metrics { border-collapse: collapse; margin-top: 8px; width: 100%; }
         .metrics th, .metrics td { border: 1px solid #d6dce5; padding: 5px 7px; text-align: left; }
-        .metrics th { background: #f3f5f8; }
+        .metrics th { background: #eee7fa; color: #342052; }
         .note { color: #5b6575; font-size: 8px; margin-top: 9px; }
         .footer { border-top: 1px solid #d6dce5; bottom: -20px; color: #718096; font-size: 8px; left: 0; padding-top: 6px; position: fixed; right: 0; }
     </style>

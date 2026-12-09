@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\Feature\Concerns\FakesGeocomApi;
 use Tests\TestCase;
 
@@ -143,7 +144,7 @@ class WebReportesPdfTest extends TestCase
     {
         $this->fakeGeocomApi(fn (Request $request, string $path) => match ($path) {
             'reportes/resumen' => Http::response([
-                'resumen' => ['total' => 1],
+                'resumen' => ['cantidad_ordenes' => 1],
                 'por_combustible' => [[
                     'tipo_combustible' => 'diesel',
                     'galones_total' => 2,
@@ -175,5 +176,19 @@ class WebReportesPdfTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('attachment;', $response->headers->get('Content-Disposition'));
+
+        $workbook = IOFactory::load($response->baseResponse->getFile()->getPathname());
+        $summary = $workbook->getSheet(0);
+
+        $this->assertNull($summary->getCell('A8')->getValue());
+        $this->assertSame('Indicador', $summary->getCell('A10')->getValue());
+        $this->assertSame('6042A6', $summary->getStyle('A10')->getFill()->getStartColor()->getRGB());
+        $this->assertSame(1, $summary->getCell('B11')->getValue());
+        $this->assertSame(1, $summary->getCell('B12')->getValue());
+        $this->assertSame(0, $summary->getCell('B14')->getValue());
+        $this->assertSame('Estado', $summary->getCell('A20')->getValue());
+        $this->assertSame(0, $summary->getCell('B21')->getValue());
+        $this->assertSame('Completada', $summary->getCell('A24')->getValue());
+        $this->assertSame(1, $summary->getCell('B24')->getValue());
     }
 }
