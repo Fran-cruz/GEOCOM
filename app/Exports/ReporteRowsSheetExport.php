@@ -7,10 +7,11 @@ use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 
-class ReporteRowsSheetExport implements FromCollection, WithHeadings, ShouldAutoSize, WithTitle, WithEvents
+class ReporteRowsSheetExport implements FromCollection, WithHeadings, ShouldAutoSize, WithTitle, WithEvents, WithStrictNullComparison
 {
     private array $headings;
 
@@ -21,7 +22,7 @@ class ReporteRowsSheetExport implements FromCollection, WithHeadings, ShouldAuto
         array $rows
     ) {
         $this->headings = array_shift($rows) ?? [];
-        $this->rows = array_values($rows);
+        $this->rows = array_values(array_map(fn (array $row) => $row === [] ? [null] : $row, $rows));
     }
 
     public function collection(): Collection
