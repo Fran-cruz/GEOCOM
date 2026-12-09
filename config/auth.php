@@ -40,7 +40,7 @@ return [
     'guards' => [
         'web' => [
             'driver' => 'session',
-            'provider' => 'geocom',
+            'provider' => 'users',
         ],
     ],
 
