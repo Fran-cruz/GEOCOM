@@ -135,6 +135,7 @@ class ReporteWebController extends Controller
             'cumplidas_a_tiempo' => 0,
             'completadas_tarde' => 0,
             'vencidas' => 0,
+            'por_estado' => array_fill_keys(self::STATES, 0),
         ];
         $porCombustible = collect($summaryPayload['por_combustible'] ?? [])->map(function ($item) {
             $galones = (float) ($item['galones_total'] ?? 0);
@@ -150,7 +151,6 @@ class ReporteWebController extends Controller
             ];
         })->values()->all();
         $orders = GeocomApiData::allRecords($api, '/ordenes', [...$apiFilters, 'per_page' => 100]);
-        $ordersByState = collect($orders)->pluck('estado')->filter()->countBy();
         $orders = $this->normalizePdfOrders($orders);
 
         $summaryMetrics = [
@@ -168,8 +168,8 @@ class ReporteWebController extends Controller
             'Pendiente', 'Abierta', 'Abierta tarde', 'Completada', 'Completada tarde', 'Vencida',
         ]);
         $stateRows = [['Estado', 'Cantidad']];
-        foreach ($stateLabels as $state => $label) {
-            $stateRows[] = [$label, $ordersByState->get($state, 0)];
+        foreach ($summary['por_estado'] as $state => $count) {
+            $stateRows[] = [$stateLabels[$state] ?? $state, $count];
         }
         $appliedFilters = array_filter([
             'Desde' => $filters['desde'] ?? null,

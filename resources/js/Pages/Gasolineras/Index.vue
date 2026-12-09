@@ -68,43 +68,43 @@ onBeforeUnmount(() => {
 const form = useForm({
     nombre: '',
     direccion: '',
-    requiere_qr: true,
     codigo_qr: '',
 });
 
-const requiresQr = (gasolinera) => ![false, 0, '0'].includes(gasolinera.requiere_qr);
+const normalizeQrSegment = (value) => value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 const generateQrCode = () => {
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    const existingCodes = new Set(props.codigosQr.map((code) => code.trim().toUpperCase()));
-    const bytes = new Uint8Array(24);
-    let code;
+    const nombre = normalizeQrSegment(form.nombre);
+    if (!nombre) return '';
+
+    const direccion = normalizeQrSegment(form.direccion);
+    const prefix = ['QR', nombre, direccion].filter(Boolean).join('-');
+    const existingCodes = new Set(props.codigosQr.map((codigo) => String(codigo).trim().toUpperCase()));
+    let consecutivo = 1;
+    let codigo;
 
     do {
-        code = 'GC-';
-        while (code.length < 27) {
-            globalThis.crypto.getRandomValues(bytes);
-            for (const byte of bytes) {
-                // Discard values beyond the last full alphabet to keep each character equally likely.
-                if (byte >= 252) continue;
-                code += alphabet[byte % alphabet.length];
-                if (code.length === 27) break;
-            }
+        codigo = `${prefix}-${String(consecutivo).padStart(3, '0')}`;
+        consecutivo += 1;
+    } while (existingCodes.has(codigo));
+
+    return codigo;
+};
+
+watch(
+    [() => form.nombre, () => form.direccion],
+    () => {
+        if (!editingGasolinera.value) {
+            form.codigo_qr = generateQrCode();
         }
-    } while (existingCodes.has(code));
-
-    return code;
-};
-
-const ensureQrCode = () => {
-    if (form.requiere_qr && !form.codigo_qr.trim()) {
-        form.codigo_qr = generateQrCode();
-    }
-};
-
-watch(() => form.requiere_qr, () => {
-    if (formVisible.value) ensureQrCode();
-});
+    },
+);
 
 const closeForm = () => {
     formVisible.value = false;
@@ -117,7 +117,6 @@ const createGasolinera = () => {
     editingGasolinera.value = null;
     form.reset();
     form.clearErrors();
-    ensureQrCode();
     formVisible.value = true;
 };
 
@@ -126,15 +125,11 @@ const editGasolinera = (gasolinera) => {
     form.clearErrors();
     form.nombre = gasolinera.nombre || '';
     form.direccion = gasolinera.direccion || '';
-    form.requiere_qr = requiresQr(gasolinera);
     form.codigo_qr = gasolinera.codigo_qr || '';
-    ensureQrCode();
     formVisible.value = true;
 };
 
 const submitForm = () => {
-    form.transform(({ codigo_qr, ...data }) => data.requiere_qr ? { ...data, codigo_qr } : data);
-
     if (editingGasolinera.value) {
         form.put(`/gasolineras/${editingGasolinera.value.id}`, {
             preserveScroll: true,
@@ -259,25 +254,6 @@ const toggleGasolineraStatus = (gasolinera) => {
                     </div>
 
                     <div class="sm:col-span-2">
-                        <label class="inline-flex cursor-pointer items-center gap-3 text-sm font-medium text-slate-700">
-                            <input
-                                v-model="form.requiere_qr"
-                                type="checkbox"
-                                role="switch"
-                                aria-describedby="gasolinera-requiere-qr-ayuda"
-                                class="peer sr-only"
-                                @change="form.clearErrors('codigo_qr', 'requiere_qr')"
-                            >
-                            <span aria-hidden="true" class="relative h-6 w-11 rounded-full bg-slate-300 transition after:absolute after:start-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:bg-[#6042A6] peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-[#6042A6] peer-focus-visible:ring-offset-2"></span>
-                            Requiere código QR
-                        </label>
-                        <p id="gasolinera-requiere-qr-ayuda" class="mt-1 text-sm text-slate-500">
-                            Si lo desactivas, el conductor puede abrir la orden desde el móvil con un botón, sin escanear.
-                        </p>
-                        <p v-if="form.errors.requiere_qr" class="mt-1 text-sm text-red-600">{{ form.errors.requiere_qr }}</p>
-                    </div>
-
-                    <div v-if="form.requiere_qr" class="sm:col-span-2">
                         <label for="gasolinera-codigo-qr" class="mb-1.5 block text-sm font-medium text-slate-700">Código QR</label>
                         <input
                             id="gasolinera-codigo-qr"
@@ -326,8 +302,7 @@ const toggleGasolineraStatus = (gasolinera) => {
                                 <td class="whitespace-nowrap px-5 py-4 text-sm font-medium text-slate-900">{{ gasolinera.nombre }}</td>
                                 <td class="px-5 py-4 text-sm text-slate-600">{{ gasolinera.direccion || '—' }}</td>
                                 <td class="px-5 py-4 text-sm text-slate-600">
-                                    <span v-if="!requiresQr(gasolinera)">No requiere QR</span>
-                                    <div v-else class="flex flex-col items-start gap-2">
+                                    <div class="flex flex-col items-start gap-2">
                                         <span class="max-w-56 break-all font-mono text-xs">{{ gasolinera.codigo_qr || 'Sin código QR' }}</span>
                                         <button
                                             v-if="gasolinera.codigo_qr"
