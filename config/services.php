@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'geocom' => [
+        'api_url' => env('GEOCOM_API_URL', 'https://geocom-production.up.railway.app/api'),
+        'server_url' => env('GEOCOM_SERVER_URL', 'https://geocom-production.up.railway.app'),
+    ],
+
 ];

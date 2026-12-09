@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Auth;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\UserProvider;
+
+class GeocomUserProvider implements UserProvider
+{
+    public function retrieveById($identifier): ?Authenticatable
+    {
+        $user = session('geocom_api_user');
+        if (! is_array($user) || (string) ($user['id'] ?? '') !== (string) $identifier) {
+            return null;
+        }
+
+        return new GeocomUser($user);
+    }
+
+    public function retrieveByToken($identifier, $token): ?Authenticatable
+    {
+        return null;
+    }
+
+    public function updateRememberToken(Authenticatable $user, $token): void
+    {
+    }
+
+    public function retrieveByCredentials(array $credentials): ?Authenticatable
+    {
+        return null;
+    }
+
+    public function validateCredentials(Authenticatable $user, array $credentials): bool
+    {
+        return false;
+    }
+
+    public function rehashPasswordIfRequired(Authenticatable $user, array $credentials, bool $force = false): void
+    {
+    }
+}

@@ -10,6 +10,7 @@ use App\Notifications\{OrdenAsignada, OrdenCompletada};
 use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -77,11 +78,19 @@ class OrdenController extends Controller
             // Lo decide el admin al aprobar (el conductor lo pide en la descripción).
             // Si no se envía, se conserva lo que ya tenga la solicitud.
             'es_foranea'                 => 'sometimes|boolean',
+            'password'                   => 'required|string',
             'horas_vigencia'             => 'required|integer|between:1,3',
             'detalles'                   => 'required|array|min:1|max:2', // máx. una línea de vehículo y una de MGP
             'detalles.*.tipo_destino'    => 'required|in:vehiculo,mgp',
             'detalles.*.monto'           => 'required|numeric|min:0.01|max:' . $this->montoMaximo(),
         ], $this->mensajesMonto('detalles.*.monto'));
+
+        if (! Hash::check($datos['password'], $request->user()->password)) {
+            throw ValidationException::withMessages([
+                'password' => 'La contraseña es incorrecta',
+            ]);
+        }
+        unset($datos['password']);
 
         // Transacción: orden + líneas + cambio de estado de la solicitud, o nada
         $orden = DB::transaction(function () use ($datos, $request) {

@@ -10,6 +10,31 @@
 ## About Laravel
 
 Hola
+
+## Precios de combustible
+
+Los precios se obtienen del scraper de `scraper-combustibles/` y se guardan en la
+misma base configurada para Laravel. Para preparar el entorno en Windows:
+
+```powershell
+$pythonEnv = Join-Path $HOME 'venvs\geocom-scraper'
+py -3.11 -m venv $pythonEnv
+& "$pythonEnv\Scripts\python.exe" -m pip install -r scraper-combustibles\requirements.txt
+$pythonPath = "$pythonEnv\Scripts\python.exe"
+if (Select-String -Path .env -Pattern '^\s*SCRAPER_PYTHON=' -Quiet) {
+    (Get-Content .env) -replace '^\s*SCRAPER_PYTHON=.*$', "SCRAPER_PYTHON=`"$pythonPath`"" | Set-Content .env
+} else {
+    Add-Content .env "SCRAPER_PYTHON=`"$pythonPath`""
+}
+php artisan migrate
+php artisan combustible:actualizar
+```
+
+En Linux o macOS, usa `python3 -m venv scraper-combustibles/.venv` y
+`scraper-combustibles/.venv/bin/python -m pip install -r scraper-combustibles/requirements.txt`.
+El comando `php artisan combustible:actualizar` también se ejecuta diariamente a
+las 05:00 con el scheduler de Laravel; en producción debe estar activo
+`php artisan schedule:work` o el cron de Laravel.
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
 
 - [Simple, fast routing engine](https://laravel.com/docs/routing).

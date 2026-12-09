@@ -40,7 +40,7 @@ return [
     'guards' => [
         'web' => [
             'driver' => 'session',
-            'provider' => 'users',
+            'provider' => 'geocom',
         ],
     ],
 
@@ -62,6 +62,10 @@ return [
     */
 
     'providers' => [
+        'geocom' => [
+            'driver' => 'geocom',
+        ],
+
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),

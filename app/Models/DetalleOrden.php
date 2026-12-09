@@ -31,6 +31,11 @@ class DetalleOrden extends Model
         return $this->hasMany(Evidencia::class, 'detalle_orden_id')->orderBy('id');
     }
 
+    public function conciliacion()
+    {
+        return $this->hasOne(ConciliacionContable::class, 'detalle_orden_id');
+    }
+
     public function orden()    { return $this->belongsTo(Orden::class, 'orden_id'); }
     public function vehiculo() { return $this->belongsTo(Vehiculo::class, 'vehiculo_id'); }
 }

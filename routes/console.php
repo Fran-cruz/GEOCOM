@@ -15,14 +15,7 @@ Artisan::command('inspire', function () {
 // withoutOverlapping evita que dos ejecuciones se pisen si una tarda más de un minuto
 Schedule::command('ordenes:vencer')->everyMinute()->withoutOverlapping();
 
-$scraperPython = env(
-    'SCRAPER_PYTHON',
-    PHP_OS_FAMILY === 'Windows'
-        ? base_path('scraper-combustibles/.venv/Scripts/python.exe')
-        : base_path('scraper-combustibles/.venv/bin/python')
-);
-
-Schedule::exec($scraperPython . ' ' . base_path('scraper-combustibles/scraper.py') . ' run')
+Schedule::command('combustible:actualizar')
     ->dailyAt('05:00')
     ->withoutOverlapping()
     ->onFailure(fn () => Log::error(
