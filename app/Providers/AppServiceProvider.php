@@ -2,9 +2,11 @@
 
 namespace App\Providers;
 
+use App\Auth\GeocomUserProvider;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Auth::provider('geocom', fn () => new GeocomUserProvider());
+
         // Cada Gate recibe el usuario autenticado y devuelve true (pasa) o false (403)
         $respuestaLimite = fn (Request $request, array $headers) =>
             response()->json(['mensaje' => 'Demasiados intentos. Intenta de nuevo más tarde.'], 429, $headers);
