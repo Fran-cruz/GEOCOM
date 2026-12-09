@@ -167,10 +167,7 @@ const form = useForm({
     horas_vigencia: 1,
     return_to: requestedReturn === 'solicitudes' ? 'solicitudes' : '',
     detalles: [],
-    password: '',
 });
-const confirmationVisible = ref(false);
-const passwordInputUnlocked = ref(false);
 const estimates = reactive([]);
 const estimateTimers = new Map();
 const estimateVersions = new Map();
@@ -362,8 +359,6 @@ const openForm = () => {
 
 const closeForm = () => {
     formVisible.value = false;
-    confirmationVisible.value = false;
-    passwordInputUnlocked.value = false;
     clearEstimates();
     form.reset();
     form.clearErrors();
@@ -466,38 +461,10 @@ const submitForm = () => {
         form.setError('readiness', readinessErrors.value.join(' '));
         return;
     }
-    form.clearErrors('readiness', 'password');
-    form.password = '';
-    passwordInputUnlocked.value = false;
-    confirmationVisible.value = true;
-};
-
-const cancelConfirmation = () => {
-    if (form.processing) return;
-    confirmationVisible.value = false;
-    form.password = '';
-    passwordInputUnlocked.value = false;
-    form.clearErrors('password');
-};
-
-const confirmEmission = () => {
-    if (form.processing) return;
-    if (!form.password) {
-        form.setError('password', 'La contraseña actual es obligatoria.');
-        return;
-    }
-
-    form.clearErrors('password');
+    form.clearErrors('readiness');
     form.post('/ordenes', {
         preserveScroll: true,
         onSuccess: closeForm,
-        onError: (errors) => {
-            form.password = '';
-            passwordInputUnlocked.value = false;
-            if (!errors.password) {
-                confirmationVisible.value = false;
-            }
-        },
     });
 };
 
@@ -915,60 +882,6 @@ onMounted(() => {
                 </form>
             </section>
         </div>
-        </Transition>
-        <Transition name="modal">
-            <div
-                v-if="confirmationVisible"
-                class="fixed inset-0 z-[70] flex items-center justify-center bg-[#24212D]/60 p-4 backdrop-blur-sm"
-                @click.self="cancelConfirmation"
-            >
-                <section
-                    class="w-full max-w-md rounded-2xl border border-[#E5E0EB] bg-white p-6 shadow-2xl"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="confirmar-emision-title"
-                >
-                    <h2 id="confirmar-emision-title" class="text-lg font-bold text-[#24212D]">Confirmar emisión</h2>
-                    <p class="mt-1 text-sm text-[#706A7A]">Ingresa tu contraseña actual para emitir la orden.</p>
-                    <label for="orden-password" class="mt-5 block text-sm font-semibold text-[#24212D]">Contraseña actual</label>
-                    <input
-                        id="orden-password"
-                        name="order-confirmation-password"
-                        v-model="form.password"
-                        type="password"
-                        required
-                        autocomplete="off"
-                        data-lpignore="true"
-                        data-1p-ignore="true"
-                        data-bwignore="true"
-                        :readonly="!passwordInputUnlocked"
-                        :disabled="form.processing"
-                        :aria-invalid="Boolean(form.errors.password)"
-                        class="mt-1.5 w-full rounded-xl border border-[#E5E0EB] px-3.5 py-3 text-sm text-[#24212D] outline-none focus:border-[#6042A6] focus:ring-2 focus:ring-[#6042A6]/15 disabled:bg-slate-100"
-                        @focus="passwordInputUnlocked = true"
-                        @input="form.clearErrors('password')"
-                    >
-                    <p v-if="form.errors.password" class="mt-1.5 text-sm text-red-600" role="alert">{{ form.errors.password }}</p>
-                    <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                        <button
-                            type="button"
-                            :disabled="form.processing"
-                            class="rounded-xl border border-[#E5E0EB] px-4 py-2.5 text-sm font-semibold text-[#706A7A] hover:bg-[#FAF9FC] disabled:cursor-not-allowed disabled:opacity-50"
-                            @click="cancelConfirmation"
-                        >
-                            Cancelar
-                        </button>
-                        <button
-                            type="button"
-                            :disabled="form.processing"
-                            class="rounded-xl bg-[#6042A6] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#342052] disabled:cursor-not-allowed disabled:opacity-50"
-                            @click="confirmEmission"
-                        >
-                            Confirmar emisión
-                        </button>
-                    </div>
-                </section>
-            </div>
         </Transition>
     </AuthenticatedLayout>
 </template>

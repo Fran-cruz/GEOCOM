@@ -169,7 +169,6 @@ class OrdenWebController extends Controller
             'gasolinera_id' => ['nullable', 'integer'],
             'ciudad' => ['required', 'in:tegucigalpa,san_pedro_sula'],
             'return_to' => ['nullable', 'in:solicitudes'],
-            'password' => ['required', 'string'],
             'horas_vigencia' => ['required', 'integer', 'between:1,3'],
             'detalles' => ['required', 'array', 'min:1', 'max:2'],
             'detalles.*.tipo_destino' => ['required', 'in:vehiculo,mgp'],
