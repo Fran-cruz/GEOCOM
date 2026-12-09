@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
+
         // No hay pantalla web de login: sin token se responde 401, nunca una redirección
         $middleware->redirectGuestsTo(fn (Request $request) => null);
     })
