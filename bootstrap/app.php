@@ -19,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->web(append: [
+            \App\Http\Middleware\SetPortalLocale::class,
+            \App\Http\Middleware\HandleInertiaRequests::class,
+        ]);
 
         // No hay pantalla web de login: sin token se responde 401, nunca una redirección
         $middleware->redirectGuestsTo(fn (Request $request) => null);
