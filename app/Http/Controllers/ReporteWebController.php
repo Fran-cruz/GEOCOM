@@ -53,7 +53,9 @@ class ReporteWebController extends Controller
             'gasolineras' => GeocomApiData::allRecords($api, '/gasolineras', ['per_page' => 100]),
             'vehiculos' => GeocomApiData::allRecords($api, '/vehiculos', ['per_page' => 100]),
             'ordenes' => GeocomApiData::paginate($orders, 15),
-            'export_pdf_url' => route('web.reportes.pdf', $filters),
+            // Mantener la ruta relativa para que el navegador use el host actual
+            // y no una APP_URL antigua como localhost.
+            'export_pdf_url' => '/reportes/exportar-pdf',
         ]);
     }
 
