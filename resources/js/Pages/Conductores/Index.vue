@@ -83,10 +83,12 @@ watch(() => props.filtros, (value) => {
 }, { deep: true });
 onBeforeUnmount(() => window.clearTimeout(filterTimer));
 
-const cargoLabel = (cargo) => ({
+const cargosPermitidos = {
     tecnico: 'Técnico',
     tecnico_jefe_cuadrilla: 'Técnico jefe de cuadrilla',
-})[cargo] || String(cargo).replaceAll('_', ' ');
+};
+
+const cargoLabel = (cargo) => cargosPermitidos[cargo] || String(cargo).replaceAll('_', ' ');
 
 const clearFilters = () => {
     filters.buscar = '';
@@ -264,14 +266,16 @@ const toggleConductorStatus = (conductor) => {
 
                     <div>
                         <label for="conductor-cargo" class="mb-1.5 block text-sm font-medium text-slate-700">Cargo</label>
-                        <input
+                        <select
                             id="conductor-cargo"
                             v-model="form.cargo"
-                            type="text"
                             required
-                            maxlength="100"
-                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
                         >
+                            <option value="" disabled>Selecciona un cargo</option>
+                            <option v-for="(label, valor) in cargosPermitidos" :key="valor" :value="valor">{{ label }}</option>
+                            <option v-if="form.cargo && !cargosPermitidos[form.cargo]" :value="form.cargo">{{ cargoLabel(form.cargo) }}</option>
+                        </select>
                         <p v-if="form.errors.cargo" class="mt-1 text-sm text-red-600">{{ form.errors.cargo }}</p>
                     </div>
 
