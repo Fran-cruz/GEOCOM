@@ -426,7 +426,15 @@ class OrdenController extends Controller
     {
         Orden::marcarVencidas();
 
-        $orden = Orden::with(['conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'])->findOrFail($id);
+        $relaciones = ['conductor.usuario:id,name', 'solicitud:id,es_foranea', 'gasolinera', 'detalles.vehiculo', 'detalles.evidencias'];
+
+        // El rendimiento (km escrito, cálculo y nota de corrección) es para el admin y contabilidad;
+        // al conductor no se le envía.
+        if (! $request->user()->conductor) {
+            $relaciones[] = 'detalles.rendimiento';
+        }
+
+        $orden = Orden::with($relaciones)->findOrFail($id);
 
         if ($conductor = $request->user()->conductor) {
             abort_if($orden->conductor_id !== $conductor->id, 403); // no es suya

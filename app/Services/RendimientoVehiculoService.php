@@ -6,6 +6,7 @@ use App\Models\DetalleOrden;
 use App\Models\RendimientoVehiculo;
 use App\Models\Vehiculo;
 use App\Support\EstimadorCombustible;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 // Calcula el rendimiento real de cada vehículo con el kilometraje que el conductor escribe
@@ -107,6 +108,74 @@ class RendimientoVehiculoService
 
         Vehiculo::whereKey($vehiculo->id)->update(['rendimiento_km_litro' => $promedio]);
         $vehiculo->rendimiento_km_litro = $promedio;
+    }
+
+    /**
+     * Después de corregir una fila, vuelve a calcular recorrido, litros y rendimiento de esa fila
+     * y de la siguiente del mismo vehículo, y luego el rendimiento vigente.
+     * $valido: decisión manual del admin para la fila corregida (null = según el cálculo).
+     */
+    public function recalcularCadena(Vehiculo $vehiculo, RendimientoVehiculo $desde, ?bool $valido = null): void
+    {
+        DB::transaction(function () use ($vehiculo, $desde, $valido) {
+            Vehiculo::lockForUpdate()->findOrFail($vehiculo->id);
+
+            $this->recalcularFila($desde->fresh(), $valido);
+
+            if ($siguiente = $this->vecina($desde, 'siguiente')) {
+                $this->recalcularFila($siguiente);
+            }
+
+            $this->recalcularVigente($vehiculo);
+        });
+    }
+
+    // Fila anterior o siguiente del mismo vehículo (con kilometraje), en el orden de las lecturas
+    public function vecina(RendimientoVehiculo $fila, string $lado): ?RendimientoVehiculo
+    {
+        $consulta = RendimientoVehiculo::where('vehiculo_id', $fila->vehiculo_id)
+            ->whereNotNull('kilometraje')
+            ->where('id', '!=', $fila->id);
+
+        $fecha = $fila->fecha_lectura;
+        $consulta->where(function ($q) use ($fila, $fecha, $lado) {
+            $op = $lado === 'anterior' ? '<' : '>';
+            $q->where('fecha_lectura', $op, $fecha)
+              ->orWhere(fn ($m) => $m->where('fecha_lectura', $fecha)->where('id', $op, $fila->id));
+        });
+
+        return $lado === 'anterior'
+            ? $consulta->orderByDesc('fecha_lectura')->orderByDesc('id')->first()
+            : $consulta->orderBy('fecha_lectura')->orderBy('id')->first();
+    }
+
+    private function recalcularFila(RendimientoVehiculo $fila, ?bool $valido = null): void
+    {
+        // Una base (lectura inicial) no se calcula contra nada
+        if ($fila->origen === 'inicial') {
+            return;
+        }
+
+        $anterior = $this->vecina($fila, 'anterior');
+        if (! $anterior) {
+            return;
+        }
+
+        $calculo = $this->calcular($anterior, (int) $fila->kilometraje);
+
+        // Sin rendimiento no puede contar. Con rendimiento cuenta, salvo que el admin la haya
+        // marcado como no válida (fila corregida, con rendimiento y valido = false).
+        $descartadaPorAdmin = $fila->origen === 'corregido'
+            && $fila->valido === false
+            && $fila->rendimiento_km_litro !== null;
+        $cuenta = $calculo['rendimiento'] !== null && ($valido ?? ! $descartadaPorAdmin);
+
+        $fila->update([
+            'km_recorridos'        => $calculo['km_recorridos'],
+            'litros_base'          => $calculo['litros_base'],
+            'rendimiento_km_litro' => $calculo['rendimiento'],
+            'valido'               => $cuenta,
+        ]);
     }
 
     // Lectura más reciente con kilometraje, cuente o no para el promedio

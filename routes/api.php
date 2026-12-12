@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\ConductorController;
 use App\Http\Controllers\Api\EvidenciaController;
 use App\Http\Controllers\Api\GasolineraController;
 use App\Http\Controllers\Api\OrdenController;
+use App\Http\Controllers\Api\RendimientoVehiculoController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\SolicitudController;
 use App\Http\Controllers\Api\VehiculoController;
@@ -49,6 +50,7 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
             ->name('evidencias.ver');
         Route::apiResource('conductores', ConductorController::class)->only(['index', 'show']);
         Route::apiResource('vehiculos', VehiculoController::class)->only(['show']);
+        Route::get('vehiculos/{id}/rendimientos', [RendimientoVehiculoController::class, 'index']); // historial para la gráfica
         Route::apiResource('gasolineras', GasolineraController::class)->only(['index', 'show']);
         Route::get('reportes/por-conductor', [ReporteController::class, 'porConductor']);
         Route::get('reportes/por-gasolinera', [ReporteController::class, 'porGasolinera']);
@@ -68,6 +70,7 @@ Route::middleware(['auth:sanctum', 'can:usuario-activo'])->group(function () {
         Route::apiResource('vehiculos', VehiculoController::class)->only(['store', 'update', 'destroy']);
         Route::post('vehiculos/{id}/reactivar', [VehiculoController::class, 'reactivar']);
         Route::post('vehiculos/{id}/lectura-inicial', [VehiculoController::class, 'lecturaInicial']);
+        Route::put('rendimientos-vehiculo/{id}', [RendimientoVehiculoController::class, 'corregir']); // corregir una lectura
         Route::post('vehiculos/{id}/foto', [VehiculoController::class, 'subirFoto']);
         Route::delete('vehiculos/{id}/foto', [VehiculoController::class, 'quitarFoto']);
         Route::apiResource('gasolineras', GasolineraController::class)->only(['store', 'update', 'destroy']);
