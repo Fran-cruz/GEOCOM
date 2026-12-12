@@ -35,4 +35,5 @@ class Vehiculo extends Model
     }
 
     public function detalles() { return $this->hasMany(DetalleOrden::class, 'vehiculo_id'); }
+    public function rendimientos() { return $this->hasMany(RendimientoVehiculo::class, 'vehiculo_id'); }
 }

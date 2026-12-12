@@ -120,6 +120,7 @@ class VehiculoWebController extends Controller
             'anio' => ['nullable', 'integer', 'between:1980,2100'],
             'tipo_combustible' => ['sometimes', 'in:diesel,gasolina'],
             'rendimiento_km_litro' => ['required', 'numeric', 'between:0.01,99.99'],
+            'kilometraje_inicial' => ['nullable', 'integer', 'min:0', 'max:9999999'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
         ]);
         $photo = $data['foto'] ?? null;

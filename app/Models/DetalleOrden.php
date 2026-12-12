@@ -36,6 +36,8 @@ class DetalleOrden extends Model
         return $this->hasOne(ConciliacionContable::class, 'detalle_orden_id');
     }
 
+    public function rendimiento() { return $this->hasOne(RendimientoVehiculo::class, 'detalle_orden_id'); }
+
     public function orden()    { return $this->belongsTo(Orden::class, 'orden_id'); }
     public function vehiculo() { return $this->belongsTo(Vehiculo::class, 'vehiculo_id'); }
 }

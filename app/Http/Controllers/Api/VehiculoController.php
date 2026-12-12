@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Support\ReglasEntrada;
 use App\Models\Auditoria;
 use App\Models\Vehiculo;
+use App\Services\RendimientoVehiculoService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
@@ -43,9 +45,25 @@ class VehiculoController extends Controller
             'tipo_combustible' => 'sometimes|in:diesel,gasolina',
             // Opcional: si no viene, la base usa 8.00 km/litro
             'rendimiento_km_litro' => 'sometimes|numeric|between:0.01,99.99',
+            // Odómetro actual: es la base para calcular el rendimiento con las próximas órdenes
+            'kilometraje_inicial' => 'nullable|integer|min:0|max:9999999',
         ], ReglasEntrada::MENSAJES);
 
-        return response()->json(Vehiculo::create($datos), 201);
+        $kilometraje = $datos['kilometraje_inicial'] ?? null;
+        unset($datos['kilometraje_inicial']);
+
+        $vehiculo = DB::transaction(function () use ($datos, $kilometraje) {
+            $vehiculo = Vehiculo::create($datos)->fresh(); // fresh: trae el rendimiento por defecto de la base
+
+            if ($kilometraje !== null) {
+                app(RendimientoVehiculoService::class)
+                    ->registrarLecturaInicial($vehiculo, (int) $kilometraje, (float) $vehiculo->rendimiento_km_litro);
+            }
+
+            return $vehiculo;
+        });
+
+        return response()->json($vehiculo, 201);
     }
 
     public function show(string $id)
@@ -91,6 +109,37 @@ class VehiculoController extends Controller
         Auditoria::registrar('vehiculo.desactivado', $vehiculo);
 
         return response()->noContent();
+    }
+
+    // Nueva base del odómetro (vehículo sin lecturas o cambio de tablero). Acepta un km menor
+    // al último registrado: la cadena de rendimientos vuelve a empezar desde aquí.
+    public function lecturaInicial(Request $request, string $id, RendimientoVehiculoService $rendimientos)
+    {
+        $vehiculo = Vehiculo::findOrFail($id);
+
+        $datos = $request->validate([
+            'kilometraje' => 'required|integer|min:0|max:9999999',
+            'nota'        => 'required|string|min:5|max:500',
+        ], ReglasEntrada::MENSAJES + [
+            'nota.required' => 'Indica el motivo de la nueva lectura inicial.',
+            'nota.min'      => 'El motivo debe tener al menos 5 caracteres.',
+        ]);
+
+        $anterior = $rendimientos->ultimaLectura($vehiculo->id)?->kilometraje;
+
+        $lectura = $rendimientos->registrarLecturaInicial(
+            $vehiculo,
+            (int) $datos['kilometraje'],
+            (float) $vehiculo->rendimiento_km_litro,
+            $datos['nota']
+        );
+
+        Auditoria::registrar('vehiculo.lectura_inicial', $vehiculo, [
+            'antes'   => ['kilometraje' => $anterior],
+            'despues' => ['kilometraje' => $lectura->kilometraje, 'nota' => $datos['nota']],
+        ]);
+
+        return response()->json($lectura, 201);
     }
 
     // Vuelve a activar un vehículo desactivado

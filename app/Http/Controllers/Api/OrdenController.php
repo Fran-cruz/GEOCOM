@@ -7,6 +7,7 @@ use App\Support\FechaHonduras;
 use App\Models\{Auditoria, DetalleOrden, Evidencia, Gasolinera, Orden, Solicitud};
 use App\Models\Vehiculo;
 use App\Notifications\{OrdenAsignada, OrdenCompletada, OrdenEditada};
+use App\Services\RendimientoVehiculoService;
 use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -532,10 +533,24 @@ class OrdenController extends Controller
         $conductor = $request->user()->conductor ?? abort(403);
         $detalle = DetalleOrden::findOrFail($id);
 
+        // La foto del tablero de una línea de vehículo trae el kilometraje del odómetro
+        // (las líneas MGP y los demás tipos de foto no lo piden)
+        $pideKilometraje = $datos['tipo'] === 'tablero' && $detalle->vehiculo_id !== null;
+        if ($pideKilometraje) {
+            $datos += $request->validate([
+                'kilometraje' => 'required|integer|min:0|max:9999999',
+            ], [
+                'kilometraje.required' => 'Escribe el kilometraje que marca el tablero.',
+                'kilometraje.integer'  => 'El kilometraje debe ser un número entero, sin decimales.',
+                'kilometraje.min'      => 'El kilometraje no puede ser negativo.',
+                'kilometraje.max'      => 'El kilometraje es demasiado alto. Revisa que esté bien escrito.',
+            ]);
+        }
+
         Orden::marcarVencidas();
         $ruta = null;
         try {
-            $completada = DB::transaction(function () use ($request, $detalle, $datos, $conductor, &$ruta) {
+            $completada = DB::transaction(function () use ($request, $detalle, $datos, $conductor, $pideKilometraje, &$ruta) {
                 $orden = $detalle->orden()->lockForUpdate()->firstOrFail();
 
                 abort_unless($orden->conductor_id === $conductor->id, 403);                // debe ser suya
@@ -574,6 +589,12 @@ class OrdenController extends Controller
                     'ruta'         => $ruta,
                     'fecha_subida' => now(),
                 ]);
+
+                // Si el kilometraje no es válido lanza 422 y se revierte también la foto
+                if ($pideKilometraje) {
+                    app(RendimientoVehiculoService::class)
+                        ->registrarLectura($detalle->vehiculo, $detalle, (int) $datos['kilometraje']);
+                }
 
                 // La orden se completa solo cuando TODAS las líneas tienen las 4 fotos
                 $completa = $orden->detalles()->with('evidencias')->get()->every(
