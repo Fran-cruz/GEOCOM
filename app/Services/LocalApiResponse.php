@@ -4,6 +4,8 @@ namespace App\Services;
 
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LocalApiResponse
 {
@@ -20,7 +22,23 @@ class LocalApiResponse
         return $data;
     }
 
-    public function body(): string { return (string) $this->response->getContent(); }
+    // Las fotos llegan como respuesta de archivo o de streaming: getContent() las devuelve vacías,
+    // así que se lee el contenido real para poder reenviarlo desde la web.
+    public function body(): string
+    {
+        if ($this->response instanceof BinaryFileResponse) {
+            return (string) file_get_contents($this->response->getFile()->getPathname());
+        }
+
+        if ($this->response instanceof StreamedResponse) {
+            ob_start();
+            $this->response->sendContent();
+
+            return (string) ob_get_clean();
+        }
+
+        return (string) $this->response->getContent();
+    }
     public function status(): int { return $this->response->getStatusCode(); }
     public function successful(): bool { return $this->status() >= 200 && $this->status() < 300; }
     public function unauthorized(): bool { return $this->status() === 401; }
