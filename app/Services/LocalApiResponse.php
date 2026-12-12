@@ -39,6 +39,12 @@ class LocalApiResponse
 
         return (string) $this->response->getContent();
     }
+    // Cabecera de la respuesta (la web la usa para reenviar el Content-Type de las fotos)
+    public function header(string $name, ?string $default = null): ?string
+    {
+        return $this->response->headers->get($name, $default);
+    }
+
     public function status(): int { return $this->response->getStatusCode(); }
     public function successful(): bool { return $this->status() >= 200 && $this->status() < 300; }
     public function unauthorized(): bool { return $this->status() === 401; }
