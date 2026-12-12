@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Auditoria;
 use App\Models\Solicitud;
+use App\Notifications\SolicitudEditada;
 use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +100,15 @@ class SolicitudController extends Controller
 
         if ($auditoria) {
             Auditoria::registrar('solicitud.editada', $actual, $auditoria);
+
+            // El conductor se entera de que el admin cambió su solicitud
+            if ($auditoria['cambios']) {
+                try {
+                    $actual->conductor->usuario->notify(new SolicitudEditada($actual));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
         }
 
         return response()->json($actual->fresh('vehiculo'));

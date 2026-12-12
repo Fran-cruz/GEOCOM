@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\FechaHonduras;
 use App\Models\{Auditoria, DetalleOrden, Evidencia, Gasolinera, Orden, Solicitud};
 use App\Models\Vehiculo;
-use App\Notifications\{OrdenAsignada, OrdenCompletada};
+use App\Notifications\{OrdenAsignada, OrdenCompletada, OrdenEditada};
 use App\Support\ReglasEntrada;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -406,6 +406,14 @@ class OrdenController extends Controller
 
         if ($auditoria) {
             Auditoria::registrar('orden.editada', $orden, $auditoria);
+
+            // Avisa al conductor y a contabilidad qué campos cambiaron
+            $campos = array_merge(
+                array_keys($auditoria['orden'] ?? []),
+                ...array_map('array_keys', array_values($auditoria['lineas'] ?? []))
+            );
+            $orden->load('gasolinera', 'conductor.usuario');
+            $orden->avisar(new OrdenEditada($orden, $campos));
         }
 
         return response()->json($orden->fresh([
