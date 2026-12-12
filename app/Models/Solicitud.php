@@ -18,6 +18,15 @@ class Solicitud extends Model
     public function vehiculo()  { return $this->belongsTo(Vehiculo::class, 'vehiculo_id'); }
     public function orden()     { return $this->hasOne(Orden::class, 'solicitud_id'); }
 
+    // Un conductor solo puede tener una solicitud pendiente a la vez.
+    // Para ampliar la regla (por ejemplo, contar también órdenes abiertas) se cambia solo aquí.
+    public static function conductorTienePendiente(int $conductorId): bool
+    {
+        return static::where('conductor_id', $conductorId)
+            ->where('estado', 'pendiente')
+            ->exists();
+    }
+
     public function tiposDestino(): array
     {
         return match ($this->tipo_destino) {

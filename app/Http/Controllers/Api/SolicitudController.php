@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Auditoria;
+use App\Models\Conductor;
 use App\Models\Solicitud;
 use App\Notifications\SolicitudEditada;
 use App\Support\ReglasEntrada;
@@ -39,7 +40,18 @@ class SolicitudController extends Controller
             'descripcion_actividad' => 'required|string|min:5|max:1000',
         ], ReglasEntrada::MENSAJES);
 
-        $solicitud = Solicitud::create($datos + ['conductor_id' => $conductor->id]);
+        // Se bloquea la fila del conductor para que dos envíos casi simultáneos no pasen los dos
+        $solicitud = DB::transaction(function () use ($conductor, $datos) {
+            Conductor::lockForUpdate()->findOrFail($conductor->id);
+
+            abort_if(
+                Solicitud::conductorTienePendiente($conductor->id),
+                422,
+                'Ya tienes una solicitud pendiente. Espera a que sea aprobada o rechazada antes de crear otra.'
+            );
+
+            return Solicitud::create($datos + ['conductor_id' => $conductor->id]);
+        });
 
         return response()->json($solicitud->load('vehiculo'), 201);
     }
