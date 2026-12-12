@@ -93,7 +93,7 @@ class VehiculoWebController extends Controller
         }));
         foreach ($vehicles as &$vehicle) {
             if (! empty($vehicle['foto_url']) && ! empty($vehicle['id'])) {
-                $vehicle['foto_url'] = route('web.vehiculos.ver-foto', ['id' => $vehicle['id']]);
+                $vehicle['foto_url'] = route('web.vehiculos.ver-foto', ['id' => $vehicle['id']], false); // relativa: ver OrdenWebController::normalizeEvidenceUrls
             }
         }
         unset($vehicle);

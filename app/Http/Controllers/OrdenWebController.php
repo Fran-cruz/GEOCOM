@@ -602,7 +602,7 @@ class OrdenWebController extends Controller
             foreach ($detail['evidencias'] ?? [] as $evidenceIndex => $evidence) {
                 if (isset($evidence['id'])) {
                     $order['detalles'][$detailIndex]['evidencias'][$evidenceIndex]['url']
-                        = route('web.evidencias.ver', ['id' => $evidence['id']]);
+                        = route('web.evidencias.ver', ['id' => $evidence['id']], false); // relativa: el host de la petición interna al API no es el real
                 }
             }
         }
